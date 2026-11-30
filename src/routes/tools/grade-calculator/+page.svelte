@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SelectField } from '#lib/components/ui/select/index.js';
+	import { remainingGradeTargets } from '#lib/grade-calculator/targets.js';
 	import { browser } from '$app/env';
 	import { onMount, tick } from 'svelte';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -19,7 +20,6 @@
 	import {
 		calculateCourseSummary,
 		expandCourseEntries,
-		getLetterGrade,
 		type CalculatorCourse,
 		type ItemInputMap,
 		type TrackableItem
@@ -77,11 +77,7 @@
 		expandedEntries.flatMap((group) => group.items.map((item) => ({ entry: group.entry, item })))
 	);
 	const summary = $derived(calculateCourseSummary(selectedCourse, selectedCourseInputs));
-	const currentLetter = $derived(
-		selectedCourse?.ruleset
-			? getLetterGrade(summary.currentPercentage, selectedCourse.ruleset)
-			: null
-	);
+	const currentLetter = $derived(summary.currentLetter);
 	const percentDone = $derived(
 		summary.totalItemCount > 0
 			? Math.round((summary.enteredItemCount / summary.totalItemCount) * 100)
@@ -115,62 +111,9 @@
 
 	const currentColor = $derived(letterColor(currentLetter));
 
-	type BandRequirement = {
-		label: string;
-		minPercentage: number;
-		neededPercent: number;
-		status: 'achieved' | 'possible' | 'impossible';
-	};
-
-	const bandRequirements = $derived.by((): BandRequirement[] => {
-		const course = selectedCourse;
-		if (!course?.ruleset) return [];
-		if (summary.enteredItemCount === 0) return [];
-
-		const bands = [...course.ruleset.gradeBands]
-			.filter((b) => b.label[0]?.toUpperCase() !== 'F')
-			.sort((a, b) => b.minPercentage - a.minPercentage);
-
-		let totalBase: number;
-		let earnedBase: number;
-		let remainingBase: number;
-
-		if (course.ruleset.calculationMode === 'weighted') {
-			const totalWeight = summary.totalWeight ?? 0;
-			const enteredWeight = summary.enteredWeight ?? 0;
-			const projected = summary.projectedPercentage ?? 0;
-			if (totalWeight <= 0) return [];
-			totalBase = totalWeight;
-			earnedBase = (projected / 100) * totalWeight;
-			remainingBase = totalWeight - enteredWeight;
-		} else {
-			const total = summary.totalKnownPossible ?? 0;
-			const entered = summary.enteredPossible ?? 0;
-			const earned = (summary.earnedPoints ?? 0) + (summary.bonusPoints ?? 0);
-			if (total <= 0) return [];
-			totalBase = total;
-			earnedBase = earned;
-			remainingBase = total - entered;
-		}
-
-		if (remainingBase <= 0) return [];
-
-		return bands.map((band) => {
-			const target = (band.minPercentage / 100) * totalBase;
-			const needed = target - earnedBase;
-			const neededPercent = (needed / remainingBase) * 100;
-			let status: BandRequirement['status'];
-			if (neededPercent <= 0) status = 'achieved';
-			else if (neededPercent > 100) status = 'impossible';
-			else status = 'possible';
-			return {
-				label: band.label,
-				minPercentage: band.minPercentage,
-				neededPercent,
-				status
-			};
-		});
-	});
+	const bandRequirements = $derived(
+		remainingGradeTargets(selectedCourse, selectedCourseInputs, summary)
+	);
 
 	function requirementTone(neededPercent: number) {
 		if (neededPercent <= 70) return 'text-success-ink/80';
@@ -277,7 +220,12 @@
 	}
 
 	function formatPercentage(value: number | null) {
-		return value === null ? '—' : `${value.toFixed(2)}%`;
+		if (value === null) return '—';
+		const shown =
+			selectedCourse?.ruleset?.roundingStrategy === 'none'
+				? Math.floor((value + 1e-12) * 100) / 100
+				: value;
+		return `${shown.toFixed(2)}%`;
 	}
 
 	function formatValue(value: number | null | undefined) {
@@ -413,7 +361,7 @@
 								placeholder="Select a course"
 								options={workspace.courses.map((course) => ({
 									value: course._id,
-									label: `${course.code ?? course.name} — ${course.name}`
+									label: [course.code, course.name, course.termLabel].filter(Boolean).join(' — ')
 								}))}
 							/>
 
@@ -537,7 +485,8 @@
 										</Table.Root>
 									</div>
 									<p class="mt-2 text-[11px] leading-4 text-foreground/50">
-										Score you'd need, on average, on every item still blank to land each grade.
+										Assumes the same percentage on each remaining graded item and counts only extra
+										credit already entered.
 									</p>
 								</div>
 							{/if}
@@ -634,6 +583,11 @@
 														{groupCompletion(group.items)}/{group.items.length}
 													</span>
 												</div>
+												{#if group.entry.rules?.notes}
+													<p class="mt-1 text-xs text-muted-foreground">
+														{group.entry.rules.notes}
+													</p>
+												{/if}
 												{#if entryChips(group.entry).length > 0}
 													<div
 														class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-foreground/60"
@@ -703,7 +657,9 @@
 																)}
 														/>
 														<InputGroup.Addon class="text-xs text-foreground/60 font-mono">
-															{itemSuffix(item) || 'score'}
+															{group.entry.rules?.percentagePointPenaltyPerOccurrence
+																? 'count'
+																: itemSuffix(item) || 'score'}
 														</InputGroup.Addon>
 													</InputGroup.Root>
 												</li>

@@ -3,12 +3,10 @@ import { authAdminMutation } from './authQueries';
 import { internalMutation, query } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
-import {
-	initialCourses,
-	initialRulesets,
-	type SeedCourse,
-	type SeedRuleset
-} from './gradeCalculatorCatalog';
+import { initialCourses, initialRulesets } from './gradeCalculatorCatalog';
+import type { SeedCourse, SeedRuleset } from './gradeCalculatorTypes';
+import { fallCourses, fallRulesets } from './gradeCalculatorFall2026';
+import { gradeEntryRules } from './gradeCalculatorTypes';
 
 const rulesetStatusValidator = v.union(
 	v.literal('draft'),
@@ -71,8 +69,6 @@ const entryAggregationValidator = v.union(
 	v.literal('running_total')
 );
 
-const replacementConditionValidator = v.union(v.literal('if_higher'), v.literal('always'));
-
 const courseEntryValidator = v.object({
 	id: v.string(),
 	slug: v.string(),
@@ -99,16 +95,7 @@ const courseEntryValidator = v.object({
 	),
 	dropLowestCount: v.optional(v.number()),
 	required: v.boolean(),
-	rules: v.optional(
-		v.object({
-			replacementSourceEntryIds: v.optional(v.array(v.string())),
-			replacementCondition: v.optional(replacementConditionValidator),
-			bonusTargetEntryId: v.optional(v.string()),
-			bonusCap: v.optional(v.number()),
-			attendanceValuePerSession: v.optional(v.number()),
-			notes: v.optional(v.string())
-		})
-	),
+	rules: v.optional(gradeEntryRules),
 	metadata: v.optional(v.object({}))
 });
 
@@ -223,6 +210,12 @@ function buildRulesetWrite(definition: SeedRuleset) {
 	};
 }
 
+function seedCourseSlug(course: SeedCourse) {
+	return course.termLabel === 'Fall 2026'
+		? slugify(course.termLabel + '-' + course.code)
+		: slugify(course.name);
+}
+
 function buildCourseWrite(
 	definition: SeedCourse,
 	rulesetId: Id<'gradeCalculatorRulesets'> | undefined
@@ -231,7 +224,7 @@ function buildCourseWrite(
 
 	return {
 		name: definition.name,
-		slug: slugify(definition.name),
+		slug: seedCourseSlug(definition),
 		code: definition.code,
 		sourceDocument: definition.sourceDocument,
 		description: definition.description,
@@ -266,11 +259,19 @@ async function upsertCourseBySeed(
 	definition: SeedCourse,
 	rulesetId: Id<'gradeCalculatorRulesets'> | undefined
 ) {
-	const existingCourses = await ctx.db.query('gradeCalculatorCourses').collect();
-	const slug = slugify(definition.name);
-	const existing = existingCourses.find(
-		(course: CourseDoc) =>
-			!course.deletedAt && (course.code === definition.code || course.slug === slug)
+	const slug = seedCourseSlug(definition);
+	const candidates =
+		definition.termLabel === 'Fall 2026'
+			? await ctx.db
+					.query('gradeCalculatorCourses')
+					.withIndex('by_slug', (q) => q.eq('slug', slug))
+					.take(50)
+			: await ctx.db.query('gradeCalculatorCourses').collect();
+	const existing = candidates.find(
+		(course) =>
+			!course.deletedAt &&
+			(course.termLabel === definition.termLabel || !course.termLabel) &&
+			(course.code === definition.code || course.slug === slug)
 	);
 
 	const payload = buildCourseWrite(definition, rulesetId);
@@ -282,16 +283,20 @@ async function upsertCourseBySeed(
 	return (await ctx.db.insert('gradeCalculatorCourses', payload)) as Id<'gradeCalculatorCourses'>;
 }
 
-async function seedInitialCatalog(ctx: Pick<MutationCtx, 'db'>) {
+async function seedCatalog(
+	ctx: Pick<MutationCtx, 'db'>,
+	courses: SeedCourse[],
+	rulesets: SeedRuleset[]
+) {
 	const rulesetIdsBySlug = new Map<string, Id<'gradeCalculatorRulesets'>>();
 
-	for (const ruleset of initialRulesets) {
+	for (const ruleset of rulesets) {
 		const rulesetId = await upsertRulesetBySeed(ctx, ruleset);
 		rulesetIdsBySlug.set(ruleset.slug, rulesetId);
 	}
 
 	const courseIds: Id<'gradeCalculatorCourses'>[] = [];
-	for (const course of initialCourses) {
+	for (const course of courses) {
 		const courseId = await upsertCourseBySeed(
 			ctx,
 			course,
@@ -303,8 +308,8 @@ async function seedInitialCatalog(ctx: Pick<MutationCtx, 'db'>) {
 	return {
 		rulesetCount: rulesetIdsBySlug.size,
 		courseCount: courseIds.length,
-		entryCount: initialCourses.reduce((sum, course) => sum + course.entries.length, 0),
-		trackedItemCount: initialCourses.reduce(
+		entryCount: courses.reduce((sum, course) => sum + course.entries.length, 0),
+		trackedItemCount: courses.reduce(
 			(sum, course) =>
 				sum +
 				course.entries.reduce((courseSum, entry) => courseSum + getTrackedItemCount(entry), 0),
@@ -510,13 +515,32 @@ export const addCourseEntryDraft = authAdminMutation({
 export const seedInitialCatalogDrafts = authAdminMutation({
 	args: {},
 	handler: async (ctx) => {
-		return await seedInitialCatalog(ctx);
+		return await seedCatalog(
+			ctx,
+			[...initialCourses, ...fallCourses],
+			[...initialRulesets, ...fallRulesets]
+		);
 	}
 });
 
 export const seedInitialCatalogInternal = internalMutation({
 	args: {},
 	handler: async (ctx) => {
-		return await seedInitialCatalog(ctx);
+		return await seedCatalog(
+			ctx,
+			[...initialCourses, ...fallCourses],
+			[...initialRulesets, ...fallRulesets]
+		);
 	}
+});
+
+export const seedFall2026 = internalMutation({
+	args: {},
+	returns: v.object({
+		rulesetCount: v.number(),
+		courseCount: v.number(),
+		entryCount: v.number(),
+		trackedItemCount: v.number()
+	}),
+	handler: (ctx) => seedCatalog(ctx, fallCourses, fallRulesets)
 });

@@ -28,6 +28,8 @@ import type * as freeResponse from "../freeResponse.js";
 import type * as freeResponseValidators from "../freeResponseValidators.js";
 import type * as gradeCalculator from "../gradeCalculator.js";
 import type * as gradeCalculatorCatalog from "../gradeCalculatorCatalog.js";
+import type * as gradeCalculatorFall2026 from "../gradeCalculatorFall2026.js";
+import type * as gradeCalculatorTypes from "../gradeCalculatorTypes.js";
 import type * as http from "../http.js";
 import type * as liveResults from "../liveResults.js";
 import type * as migrations_attempts from "../migrations/attempts.js";
@@ -155,6 +157,8 @@ declare const fullApi: ApiFromModules<{
   freeResponseValidators: typeof freeResponseValidators;
   gradeCalculator: typeof gradeCalculator;
   gradeCalculatorCatalog: typeof gradeCalculatorCatalog;
+  gradeCalculatorFall2026: typeof gradeCalculatorFall2026;
+  gradeCalculatorTypes: typeof gradeCalculatorTypes;
   http: typeof http;
   liveResults: typeof liveResults;
   "migrations/attempts": typeof migrations_attempts;

@@ -1,0 +1,164 @@
+import { describe, expect, test } from 'bun:test';
+import { fallCourses, fallRulesets } from '../src/convex/gradeCalculatorFall2026';
+import {
+	calculateCourseSummary,
+	expandCourseEntries,
+	type CalculatorCourse
+} from '../src/lib/grade-calculator/runtime';
+import { remainingGradeTargets } from '../src/lib/grade-calculator/targets';
+
+function catalogCourse(code: string): CalculatorCourse {
+	const course = fallCourses.find((row) => row.code === code)!;
+	const ruleset = fallRulesets.find((row) => row.slug === course.rulesetSlug)!;
+	return {
+		...course,
+		_id: code,
+		slug: code,
+		instructor: null,
+		entryCount: course.entries.length,
+		trackedItemCount: 0,
+		ruleset: { ...ruleset, _id: ruleset.slug, passingPercentage: ruleset.passingPercentage! }
+	};
+}
+
+function allStandardScores(course: CalculatorCourse, percent = 100) {
+	return Object.fromEntries(
+		expandCourseEntries(course)
+			.flatMap((group) => group.items)
+			.filter((item) => item.contributionType === 'standard' && item.inputType !== 'attendance')
+			.map((item) => [item.key, String((percent * (item.pointsPossible ?? 100)) / 100)])
+	);
+}
+
+describe('Fall 2026 syllabus calculators', () => {
+	test('offers exactly the five selected enrolled courses', () => {
+		expect(fallCourses.map((c) => c.code)).toEqual([
+			'OPT.6153',
+			'OPT.6163',
+			'OPT.6173',
+			'OPT.6182',
+			'OPT.6283'
+		]);
+	});
+	test('Retina counts 20 quizzes, ten skills and the 40-point case across 590 points', () => {
+		const course = catalogCourse('OPT.6173');
+		const inputs = {
+			...allStandardScores(course),
+			'quizzes::1': '0',
+			'quizzes::2': '1.5',
+			'skills::3': '0',
+			'skills::11': '3',
+			'extra-credit': '5'
+		};
+		const summary = calculateCourseSummary(course, inputs);
+		expect([summary.earnedPoints, summary.totalKnownPossible, summary.bonusPoints]).toEqual([
+			589, 590, 5
+		]);
+	});
+	test('Systemic Disease awards the letter at the fixed point boundary and caps the bonus', () => {
+		const course = catalogCourse('OPT.6182');
+		for (const [total, letter] of [
+			[357.99, 'B'],
+			[358, 'A'],
+			[318, 'B'],
+			[278, 'C'],
+			[277.99, 'F']
+		] as const) {
+			const inputs = {
+				...allStandardScores(course),
+				final: String(total - 250 - 15),
+				'bonus-paper': '20'
+			};
+			const summary = calculateCourseSummary(course, inputs);
+			expect(summary.projectedLetter).toBe(letter);
+			expect(summary.totalKnownPossible).toBe(400);
+			expect(summary.bonusPoints).toBe(15);
+		}
+	});
+	test('Healthcare drops two, applies attendance after computing the percentage and never rounds up', () => {
+		const course = catalogCourse('OPT.6163');
+		const inputs = {
+			...allStandardScores(course),
+			'quizzes::1': '0',
+			'quizzes::2': '4',
+			final: '88',
+			attendance: '1'
+		};
+		expect(calculateCourseSummary(course, inputs)).toMatchObject({
+			totalKnownPossible: 240,
+			earnedPoints: 228,
+			currentPercentage: 90,
+			currentLetter: 'A'
+		});
+		expect(calculateCourseSummary(course, { ...inputs, final: '87.999' }).currentLetter).toBe('B');
+		expect(
+			calculateCourseSummary(course, { final: '100', attendance: '1' }).currentPercentage
+		).toBe(95);
+	});
+	test('what-if grades reconsider which quizzes drop when blanks are filled', () => {
+		const course = catalogCourse('OPT.6163');
+		const inputs = {
+			'quizzes::1': '9',
+			'quizzes::2': '10',
+			'quizzes::3': '10',
+			'quizzes::4': '10',
+			'quizzes::5': '9'
+		};
+		const summary = calculateCourseSummary(course, inputs);
+		expect(summary.projectedPercentage).toBe(20);
+		const target = remainingGradeTargets(course, inputs, summary).find(
+			(target) => target.label === 'A'
+		)!;
+		const scenarios = allStandardScores(course, target.neededPercent);
+		expect(calculateCourseSummary(course, { ...scenarios, ...inputs }).projectedLetter).toBe('A');
+		expect(
+			calculateCourseSummary(course, {
+				...allStandardScores(course, target.neededPercent - 0.1),
+				...inputs
+			}).projectedLetter
+		).toBe('B');
+	});
+	test('Low Vision counts a missed handout and its unexcused absence once each', () => {
+		const course = catalogCourse('OPT.6283');
+		const full = allStandardScores(course);
+		for (const [missing, absences, grade] of [
+			[0, 1, 98],
+			[9, 0, 91],
+			[10, 0, 85],
+			[9, 1, 84],
+			[12, 1, 84]
+		]) {
+			const inputs = {
+				...full,
+				'missing-handouts': String(missing),
+				'unexcused-labs': String(absences)
+			};
+			expect(calculateCourseSummary(course, inputs)).toMatchObject({
+				currentPercentage: grade,
+				projectedPercentage: grade
+			});
+		}
+		expect(
+			calculateCourseSummary(course, { ...full, midterm: '80', final: '80' }).projectedPercentage
+		).toBe(87);
+		const partial = { 'lab-handouts': '100', 'missing-handouts': '3' };
+		expect(calculateCourseSummary(course, partial).currentPercentage).toBe(97);
+		expect(
+			remainingGradeTargets(course, partial, calculateCourseSummary(course, partial))[0]
+				.neededPercent
+		).toBe(91.7);
+	});
+	test.each([
+		['OPT.6153', 89.5, 69.5, 25],
+		['OPT.6283', 89.9, 70, 35]
+	] as const)('%s uses its own weighted cutoffs', (code, a, c, finalWeight) => {
+		const course = catalogCourse(code);
+		expect(calculateCourseSummary(course, { final: '100' }).projectedPercentage).toBe(finalWeight);
+		expect(calculateCourseSummary(course, allStandardScores(course, a)).currentLetter).toBe('A');
+		expect(calculateCourseSummary(course, allStandardScores(course, c)).currentLetter).toBe('C');
+		expect(calculateCourseSummary(course, allStandardScores(course, c - 0.001)).currentLetter).toBe(
+			'F'
+		);
+		expect(calculateCourseSummary(course, allStandardScores(course)).totalWeight).toBe(100);
+	});
+});

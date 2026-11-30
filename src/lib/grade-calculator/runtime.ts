@@ -53,6 +53,9 @@ export type CalculatorEntry = {
 		replacementCondition?: 'if_higher' | 'always' | null;
 		bonusTargetEntryId?: string | null;
 		bonusCap?: number | null;
+		percentagePointPenaltyPerOccurrence?: number | null;
+		includePenaltyCountFrom?: string | null;
+		penaltyThreshold?: { count: number; percentagePoints: number } | null;
 		attendanceValuePerSession?: number | null;
 		notes?: string | null;
 	} | null;
@@ -126,7 +129,7 @@ export function getLetterGrade(percentage: number | null, ruleset: CalculatorRul
 	if (percentage === null || !ruleset) return null;
 	const bands = [...ruleset.gradeBands].sort((a, b) => b.minPercentage - a.minPercentage);
 	const match = bands.find((band) => {
-		if (percentage < band.minPercentage) return false;
+		if (percentage + 1e-12 < band.minPercentage) return false;
 		if (band.maxPercentage === undefined || band.maxPercentage === null) return true;
 		return percentage <= band.maxPercentage;
 	});
@@ -264,24 +267,6 @@ function getDroppedEnteredItemKeys(
 	return new Set(ranked.slice(0, dropCount).map((candidate) => candidate.key));
 }
 
-function getDroppedProjectedItemKeys(entry: CalculatorEntry, items: TrackableItem[]) {
-	const dropCount = Math.max(0, entry.dropLowestCount ?? 0);
-	if (dropCount === 0 || items.length === 0) return new Set<string>();
-
-	const ranked = items
-		.filter((item) => item.pointsPossible !== null && item.pointsPossible > 0)
-		.map((item) => ({
-			key: item.key,
-			pointsPossible: item.pointsPossible ?? 0
-		}))
-		.sort((a, b) => {
-			if (a.pointsPossible !== b.pointsPossible) return a.pointsPossible - b.pointsPossible;
-			return a.key.localeCompare(b.key);
-		});
-
-	return new Set(ranked.slice(0, dropCount).map((candidate) => candidate.key));
-}
-
 function getDroppedWeightedItemKeys(
 	entry: CalculatorEntry,
 	candidates: Array<{ key: string; ratio: number; share: number }>
@@ -321,9 +306,35 @@ export function calculateCourseSummary(
 		};
 	}
 
-	const expandedEntries = expandCourseEntries(course);
+	const expandedEntries: ExpandedEntry[] = [];
 	let enteredItemCount = 0;
 	let totalItemCount = 0;
+
+	let penaltyPercentage = 0;
+	for (const expanded of expandCourseEntries(course)) {
+		const rules = expanded.entry.rules;
+		if (rules?.percentagePointPenaltyPerOccurrence == null) {
+			expandedEntries.push(expanded);
+			continue;
+		}
+		totalItemCount += 1;
+		const value = parseNumericValue(inputs[expanded.items[0].key]);
+		if (value !== null) enteredItemCount += 1;
+		const related = rules.includePenaltyCountFrom
+			? parseNumericValue(inputs[rules.includePenaltyCountFrom])
+			: null;
+		const count = Math.max(0, Math.floor(value ?? 0)) + Math.max(0, Math.floor(related ?? 0));
+		penaltyPercentage +=
+			rules.penaltyThreshold && count >= rules.penaltyThreshold.count
+				? rules.penaltyThreshold.percentagePoints
+				: count * rules.percentagePointPenaltyPerOccurrence;
+	}
+
+	const rounding = course.ruleset.roundingStrategy;
+	function adjustedGrade(earned: number, possible: number) {
+		if (possible <= 0) return null;
+		return roundValue(Math.max(0, (earned * 100) / possible - penaltyPercentage), rounding);
+	}
 
 	if (course.ruleset.calculationMode === 'weighted') {
 		let totalWeight = 0;
@@ -415,14 +426,8 @@ export function calculateCourseSummary(
 			}
 		}
 
-		const currentPercentage =
-			enteredWeight > 0
-				? roundValue((earnedWeight / enteredWeight) * 100, course.ruleset.roundingStrategy)
-				: null;
-		const projectedPercentage =
-			totalWeight > 0
-				? roundValue((earnedWeight / totalWeight) * 100, course.ruleset.roundingStrategy)
-				: null;
+		const currentPercentage = adjustedGrade(earnedWeight, enteredWeight);
+		const projectedPercentage = adjustedGrade(earnedWeight, totalWeight);
 
 		return {
 			mode: course.ruleset.calculationMode,
@@ -452,6 +457,8 @@ export function calculateCourseSummary(
 	let totalKnownPossible = 0;
 	let enteredPossible = 0;
 	let earnedPoints = 0;
+	let projectedPoints = 0;
+
 	let bonusPoints = 0;
 
 	for (const expanded of expandedEntries) {
@@ -469,18 +476,24 @@ export function calculateCourseSummary(
 		for (const item of bonusItems) {
 			const value = parseNumericValue(inputs[item.key]);
 			if (value !== null) {
-				bonusPoints += value;
+				const cap = expanded.entry.rules?.bonusCap;
+				bonusPoints += cap == null ? value : Math.max(0, Math.min(value, cap));
 			}
 		}
 
 		const projectableItems = standardItems.filter(
 			(item) => item.pointsPossible !== null && item.pointsPossible > 0
 		);
-		const droppedProjectedKeys = getDroppedProjectedItemKeys(expanded.entry, projectableItems);
+		const projectedScores = projectableItems.map((item) => ({
+			item,
+			value: parseNumericValue(inputs[item.key]) ?? 0
+		}));
+		const droppedProjectedKeys = getDroppedEnteredItemKeys(expanded.entry, projectedScores);
 
-		for (const item of projectableItems) {
+		for (const { item, value } of projectedScores) {
 			if (droppedProjectedKeys.has(item.key)) continue;
 			totalKnownPossible += item.pointsPossible ?? 0;
+			projectedPoints += value;
 		}
 
 		const enteredStandardScores = standardItems
@@ -503,20 +516,8 @@ export function calculateCourseSummary(
 		}
 	}
 
-	const currentPercentage =
-		enteredPossible > 0
-			? roundValue(
-					((earnedPoints + bonusPoints) / enteredPossible) * 100,
-					course.ruleset.roundingStrategy
-				)
-			: null;
-	const projectedPercentage =
-		totalKnownPossible > 0
-			? roundValue(
-					((earnedPoints + bonusPoints) / totalKnownPossible) * 100,
-					course.ruleset.roundingStrategy
-				)
-			: null;
+	const currentPercentage = adjustedGrade(earnedPoints + bonusPoints, enteredPossible);
+	const projectedPercentage = adjustedGrade(projectedPoints + bonusPoints, totalKnownPossible);
 
 	return {
 		mode: course.ruleset.calculationMode,

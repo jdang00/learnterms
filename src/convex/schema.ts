@@ -1,3 +1,4 @@
+import { gradeEntryRules } from './gradeCalculatorTypes';
 import { acceptanceValidator, freeResponseGradeValidator } from './freeResponseValidators';
 import { examFindingsStyleValidator, examFindingsValidator } from './examFindingsValidators';
 import { questionExemplarsTable } from './questionStudio/exemplarValidators';
@@ -893,16 +894,7 @@ export default defineSchema({
 				),
 				dropLowestCount: v.optional(v.number()),
 				required: v.boolean(),
-				rules: v.optional(
-					v.object({
-						replacementSourceEntryIds: v.optional(v.array(v.string())),
-						replacementCondition: v.optional(v.union(v.literal('if_higher'), v.literal('always'))),
-						bonusTargetEntryId: v.optional(v.string()),
-						bonusCap: v.optional(v.number()),
-						attendanceValuePerSession: v.optional(v.number()),
-						notes: v.optional(v.string())
-					})
-				),
+				rules: v.optional(gradeEntryRules),
 				metadata: v.object({})
 			})
 		),
