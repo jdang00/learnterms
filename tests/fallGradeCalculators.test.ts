@@ -6,6 +6,7 @@ import {
 	type CalculatorCourse
 } from '../src/lib/grade-calculator/runtime';
 import { remainingGradeTargets } from '../src/lib/grade-calculator/targets';
+import { groupCoursesByTerm } from '../src/lib/grade-calculator/catalog';
 
 function catalogCourse(code: string): CalculatorCourse {
 	const course = fallCourses.find((row) => row.code === code)!;
@@ -179,5 +180,27 @@ describe('Fall 2026 syllabus calculators', () => {
 			'F'
 		);
 		expect(calculateCourseSummary(course, allStandardScores(course)).totalWeight).toBe(100);
+	});
+});
+
+describe('groupCoursesByTerm', () => {
+	test('orders terms newest first and courses by code', () => {
+		const make = (code: string, termLabel: string | null) =>
+			({
+				...catalogCourse('OPT.6153'),
+				_id: `${termLabel}-${code}`,
+				code,
+				termLabel
+			}) as CalculatorCourse;
+		const groups = groupCoursesByTerm([
+			make('OPT.5233', 'Spring 2026'),
+			make('OPT.6182', 'Fall 2026'),
+			make('OPT.5203', 'Spring 2026'),
+			make('OPT.6153', 'Fall 2026'),
+			make('OPT.1000', null)
+		]);
+		expect(groups.map((g) => g.term)).toEqual(['Fall 2026', 'Spring 2026', 'Other']);
+		expect(groups[0].courses.map((c) => c.code)).toEqual(['OPT.6153', 'OPT.6182']);
+		expect(groups[1].courses.map((c) => c.code)).toEqual(['OPT.5203', 'OPT.5233']);
 	});
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { SelectField } from '#lib/components/ui/select/index.js';
+	import CoursePicker from '#lib/grade-calculator/CoursePicker.svelte';
+	import { groupCoursesByTerm } from '#lib/grade-calculator/catalog.js';
 	import { remainingGradeTargets } from '#lib/grade-calculator/targets.js';
 	import { browser } from '$app/env';
 	import { onMount, tick } from 'svelte';
@@ -63,11 +64,9 @@
 	let hydrated = $state(false);
 	let entriesRoot: HTMLDivElement | null = $state(null);
 
-	const selectedCourse = $derived.by(
-		() =>
-			workspace.courses.find((course) => course._id === selectedCourseId) ??
-			workspace.courses[0] ??
-			null
+	const defaultCourse = $derived(groupCoursesByTerm(workspace.courses)[0]?.courses[0] ?? null);
+	const selectedCourse = $derived(
+		workspace.courses.find((course) => course._id === selectedCourseId) ?? defaultCourse
 	);
 	const selectedCourseInputs = $derived(
 		selectedCourse ? (inputsByCourse[selectedCourse._id] ?? {}) : {}
@@ -141,13 +140,10 @@
 	});
 
 	$effect(() => {
-		if (workspace.courses.length === 0) return;
-		if (!selectedCourseId) {
-			selectedCourseId = workspace.courses[0]._id;
-			return;
+		if (!defaultCourse) return;
+		if (!workspace.courses.some((course) => course._id === selectedCourseId)) {
+			selectedCourseId = defaultCourse._id;
 		}
-		const exists = workspace.courses.some((course) => course._id === selectedCourseId);
-		if (!exists) selectedCourseId = workspace.courses[0]._id;
 	});
 
 	$effect(() => {
@@ -357,57 +353,11 @@
 								No courses available yet.
 							</div>
 						{:else}
-							<SelectField
-								value={selectedCourseId ?? ''}
-								onValueChange={(v) => (selectedCourseId = v as typeof selectedCourseId)}
-								aria-label="Select a course"
-								placeholder="Select a course"
-								options={workspace.courses.map((course) => ({
-									value: course._id,
-									label: [course.code, course.name, course.termLabel].filter(Boolean).join(' — ')
-								}))}
+							<CoursePicker
+								courses={workspace.courses}
+								{selectedCourse}
+								onSelect={(id) => (selectedCourseId = id)}
 							/>
-
-							{#if selectedCourse}
-								<div class="rounded-2xl bg-muted/60 p-4">
-									{#if selectedCourse.code}
-										<div class="label-caps text-primary-ink">
-											{selectedCourse.code}
-										</div>
-									{/if}
-									<h2 class="mt-1 text-lg font-semibold">{selectedCourse.name}</h2>
-									{#if selectedCourse.description}
-										<p class="mt-2 text-sm leading-6 text-foreground/70">
-											{#if selectedCourse.ruleset}
-												<strong class="font-semibold text-foreground">
-													{selectedCourse.ruleset.calculationMode === 'points'
-														? 'Points-based.'
-														: selectedCourse.ruleset.calculationMode === 'weighted'
-															? 'Weighted.'
-															: selectedCourse.ruleset.calculationMode === 'percentage'
-																? 'Percentage-based.'
-																: 'Hybrid.'}
-												</strong>
-												<span aria-hidden="true"> </span>
-											{/if}
-											{selectedCourse.description}
-										</p>
-									{/if}
-									<div
-										class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground/60"
-									>
-										{#if selectedCourse.termLabel}
-											<span>{selectedCourse.termLabel}</span>
-										{/if}
-										{#if selectedCourse.ruleset}
-											<span>·</span>
-											<span>{selectedCourse.ruleset.name}</span>
-										{/if}
-										<span>·</span>
-										<span>{selectedCourse.trackedItemCount} items</span>
-									</div>
-								</div>
-							{/if}
 						{/if}
 					</Card.Content>
 				</Card.Root>
