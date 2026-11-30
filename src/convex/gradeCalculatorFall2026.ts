@@ -105,7 +105,13 @@ function series(
 	quantity: number,
 	dropLowestCount = 0
 ): SeedCourseEntry {
-	return { ...points(id, name, category, maximum), aggregation: 'set', quantity, dropLowestCount };
+	return {
+		...points(id, name, category, maximum),
+		aggregation: 'set',
+		quantity,
+		dropLowestCount,
+		...(dropLowestCount ? { rules: { deferDropsUntilOverCapacity: true } } : {})
+	};
 }
 
 export const fallCourses: SeedCourse[] = [

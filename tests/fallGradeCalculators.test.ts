@@ -55,6 +55,25 @@ describe('Fall 2026 syllabus calculators', () => {
 			589, 590, 5
 		]);
 	});
+	test('Retina counts early exercise grades and keeps only the best ten once an eleventh is entered', () => {
+		const course = catalogCourse('OPT.6173');
+		const inputs: Record<string, string> = {};
+		for (let i = 1; i <= 5; i++) inputs['skills::' + i] = '5';
+		expect(calculateCourseSummary(course, inputs)).toMatchObject({
+			earnedPoints: 25,
+			enteredPossible: 25,
+			currentPercentage: 100
+		});
+		inputs['skills::6'] = '0';
+		expect(calculateCourseSummary(course, inputs).currentPercentage).toBeCloseTo((100 * 25) / 30);
+		for (let i = 7; i <= 11; i++) inputs['skills::' + i] = '5';
+		expect(calculateCourseSummary(course, inputs)).toMatchObject({
+			earnedPoints: 50,
+			enteredPossible: 50,
+			currentPercentage: 100,
+			totalKnownPossible: 590
+		});
+	});
 	test('Systemic Disease awards the letter at the fixed point boundary and caps the bonus', () => {
 		const course = catalogCourse('OPT.6182');
 		for (const [total, letter] of [

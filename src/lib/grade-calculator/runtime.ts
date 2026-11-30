@@ -53,6 +53,7 @@ export type CalculatorEntry = {
 		replacementCondition?: 'if_higher' | 'always' | null;
 		bonusTargetEntryId?: string | null;
 		bonusCap?: number | null;
+		deferDropsUntilOverCapacity?: boolean;
 		percentagePointPenaltyPerOccurrence?: number | null;
 		includePenaltyCountFrom?: string | null;
 		penaltyThreshold?: { count: number; percentagePoints: number } | null;
@@ -242,12 +243,11 @@ function getWeightedEntryBasePoints(entry: ExpandedEntry) {
 	return null;
 }
 
-function getDroppedEnteredItemKeys(
-	entry: CalculatorEntry,
+function getDroppedPointItemKeys(
+	dropCount: number,
 	scoredItems: Array<{ item: TrackableItem; value: number }>
 ) {
-	const dropCount = Math.max(0, entry.dropLowestCount ?? 0);
-	if (dropCount === 0 || scoredItems.length === 0) return new Set<string>();
+	if (dropCount <= 0 || scoredItems.length === 0) return new Set<string>();
 
 	const ranked = scoredItems
 		.filter(({ item }) => item.pointsPossible !== null && item.pointsPossible > 0)
@@ -488,7 +488,8 @@ export function calculateCourseSummary(
 			item,
 			value: parseNumericValue(inputs[item.key]) ?? 0
 		}));
-		const droppedProjectedKeys = getDroppedEnteredItemKeys(expanded.entry, projectedScores);
+		const dropCount = expanded.entry.dropLowestCount ?? 0;
+		const droppedProjectedKeys = getDroppedPointItemKeys(dropCount, projectedScores);
 
 		for (const { item, value } of projectedScores) {
 			if (droppedProjectedKeys.has(item.key)) continue;
@@ -507,7 +508,11 @@ export function calculateCourseSummary(
 					candidate.item.pointsPossible !== null &&
 					candidate.item.pointsPossible > 0
 			);
-		const droppedEnteredKeys = getDroppedEnteredItemKeys(expanded.entry, enteredStandardScores);
+		const ungradedCount = projectableItems.length - enteredStandardScores.length;
+		const currentDropCount = expanded.entry.rules?.deferDropsUntilOverCapacity
+			? Math.max(0, dropCount - ungradedCount)
+			: dropCount;
+		const droppedEnteredKeys = getDroppedPointItemKeys(currentDropCount, enteredStandardScores);
 
 		for (const { item, value } of enteredStandardScores) {
 			if (droppedEnteredKeys.has(item.key)) continue;

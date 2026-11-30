@@ -312,6 +312,9 @@
 		if (!course) return '';
 
 		switch (course.code) {
+			case 'OPT.6163':
+			case 'OPT.6173':
+				return 'Current grade counts entered scores up to each category limit. A lower score drops when a higher one replaces it.';
 			case 'OPT.5203':
 				return 'Estimation only, within about 0.10 percentage points.';
 			case 'OPT.5223':

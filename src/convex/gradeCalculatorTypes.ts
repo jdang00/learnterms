@@ -5,6 +5,7 @@ export const gradeEntryRules = v.object({
 	replacementCondition: v.optional(v.union(v.literal('if_higher'), v.literal('always'))),
 	bonusTargetEntryId: v.optional(v.string()),
 	bonusCap: v.optional(v.number()),
+	deferDropsUntilOverCapacity: v.optional(v.boolean()),
 	percentagePointPenaltyPerOccurrence: v.optional(v.number()),
 	includePenaltyCountFrom: v.optional(v.string()),
 	penaltyThreshold: v.optional(v.object({ count: v.number(), percentagePoints: v.number() })),
@@ -64,6 +65,7 @@ export type SeedCourseEntry = {
 		replacementSourceEntryIds?: string[];
 		replacementCondition?: 'if_higher' | 'always';
 		bonusCap?: number;
+		deferDropsUntilOverCapacity?: boolean;
 		percentagePointPenaltyPerOccurrence?: number;
 		includePenaltyCountFrom?: string;
 		penaltyThreshold?: { count: number; percentagePoints: number };
