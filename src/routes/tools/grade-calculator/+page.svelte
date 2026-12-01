@@ -609,7 +609,10 @@
 																	(event.currentTarget as HTMLInputElement).value
 																)}
 														/>
-														<InputGroup.Addon class="text-xs text-foreground/60 font-mono">
+														<InputGroup.Addon
+															align="inline-end"
+															class="text-xs text-foreground/60 font-mono"
+														>
 															{group.entry.rules?.percentagePointPenaltyPerOccurrence
 																? 'count'
 																: itemSuffix(item) || 'score'}
