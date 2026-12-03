@@ -17,11 +17,15 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+	import GradeInputRow from '#lib/grade-calculator/GradeInputRow.svelte';
 	import {
 		calculateCourseSummary,
 		expandCourseEntries,
+		getExemptItemKeys,
+		isExemptValue,
+		toggleExemptValue,
 		type CalculatorCourse,
+		type ExpandedEntry,
 		type ItemInputMap,
 		type TrackableItem
 	} from '#lib/grade-calculator/runtime.js';
@@ -230,7 +234,14 @@
 	}
 
 	function getItemValue(itemKey: string) {
-		return selectedCourseInputs[itemKey] ?? '';
+		const raw = selectedCourseInputs[itemKey] ?? '';
+		return isExemptValue(raw) ? '' : raw;
+	}
+
+	function toggleExempt(group: ExpandedEntry, itemKey: string) {
+		const exemptKeys = getExemptItemKeys(group, selectedCourseInputs);
+		if (!exemptKeys.has(itemKey) && exemptKeys.size >= (group.entry.dropLowestCount ?? 0)) return;
+		updateInput(itemKey, toggleExemptValue(selectedCourseInputs[itemKey]));
 	}
 
 	function itemSuffix(item: TrackableItem) {
@@ -272,12 +283,14 @@
 		return '';
 	}
 
-	function fillGroupWithMaximum(items: TrackableItem[]) {
+	function fillGroupWithMaximum(group: ExpandedEntry) {
 		if (!selectedCourse) return;
 		const courseInputs = inputsByCourse[selectedCourse._id] ?? {};
 		const nextInputs = { ...courseInputs };
+		const exemptKeys = getExemptItemKeys(group, courseInputs);
 
-		for (const item of items) {
+		for (const item of group.items) {
+			if (exemptKeys.has(item.key)) continue;
 			const value = defaultMaxValue(item);
 			if (value === '') continue;
 			nextInputs[item.key] = value;
@@ -520,6 +533,8 @@
 							{:else}
 								{#each expandedEntries as group (group.entry.id)}
 									{@const isBonus = (group.entry.contributionType ?? 'standard') === 'bonus'}
+									{@const dropCount = group.entry.dropLowestCount ?? 0}
+									{@const exemptKeys = getExemptItemKeys(group, selectedCourseInputs)}
 									<article class="surface-muted overflow-hidden">
 										<header
 											class="flex items-start justify-between gap-3 border-b border-border/70 px-4 py-3"
@@ -533,7 +548,7 @@
 														<span class="text-xs font-medium text-warning-ink">bonus</span>
 													{/if}
 													<span class="text-xs font-mono text-foreground/60">
-														{groupCompletion(group.items)}/{group.items.length}
+														{groupCompletion(group.items)}/{group.items.length - exemptKeys.size}
 													</span>
 												</div>
 												{#if group.entry.rules?.notes}
@@ -560,7 +575,7 @@
 													shape="circle"
 													aria-label="Fill this group with full-credit values"
 													tooltip="Fill this group with full-credit values"
-													onclick={() => fillGroupWithMaximum(group.items)}
+													onclick={() => fillGroupWithMaximum(group)}
 												>
 													<ChevronsUp size={14} />
 												</Button>
@@ -582,43 +597,19 @@
 											{#each group.items as item (item.key)}
 												{@const flatIndex = flatItems.findIndex((fi) => fi.item.key === item.key)}
 												{@const raw = getItemValue(item.key)}
-												{@const filled = raw.trim() !== ''}
-												<li class="flex items-center gap-3 px-4 py-2.5">
-													<div class="min-w-0 flex-1">
-														<label
-															for="gc-{item.key}"
-															class="block text-sm font-medium text-foreground"
-														>
-															{item.label}
-														</label>
-													</div>
-													<InputGroup.Root
-														class="h-8 w-24 sm:w-28 {filled ? 'border-primary' : ''}"
-													>
-														<InputGroup.Input
-															id="gc-{item.key}"
-															type="text"
-															inputmode="decimal"
-															class="text-right font-mono"
-															data-gc-input
-															value={raw}
-															onkeydown={(e) => handleKey(e, flatIndex)}
-															oninput={(event) =>
-																updateInput(
-																	item.key,
-																	(event.currentTarget as HTMLInputElement).value
-																)}
-														/>
-														<InputGroup.Addon
-															align="inline-end"
-															class="text-xs text-foreground/60 font-mono"
-														>
-															{group.entry.rules?.percentagePointPenaltyPerOccurrence
-																? 'count'
-																: itemSuffix(item) || 'score'}
-														</InputGroup.Addon>
-													</InputGroup.Root>
-												</li>
+												<GradeInputRow
+													{item}
+													{raw}
+													exempt={exemptKeys.has(item.key)}
+													canExempt={dropCount > 0 && item.contributionType === 'standard'}
+													exemptDisabled={!exemptKeys.has(item.key) && exemptKeys.size >= dropCount}
+													suffix={group.entry.rules?.percentagePointPenaltyPerOccurrence
+														? 'count'
+														: itemSuffix(item) || 'score'}
+													onExempt={() => toggleExempt(group, item.key)}
+													onInput={(value) => updateInput(item.key, value)}
+													onkeydown={(event) => handleKey(event, flatIndex)}
+												/>
 											{/each}
 										</ul>
 									</article>

@@ -1,6 +1,7 @@
 import {
 	calculateCourseSummary,
 	expandCourseEntries,
+	getExemptItemKeys,
 	type CalculationSummary,
 	type CalculatorCourse,
 	type ItemInputMap
@@ -16,7 +17,10 @@ export function remainingGradeTargets(
 		.filter((band) => band.label !== 'F')
 		.sort((a, b) => b.minPercentage - a.minPercentage);
 	const remaining = expandCourseEntries(course)
-		.flatMap((group) => group.items)
+		.flatMap((group) => {
+			const exemptKeys = getExemptItemKeys(group, inputs);
+			return group.items.filter((item) => !exemptKeys.has(item.key));
+		})
 		.filter(
 			(item) =>
 				item.contributionType === 'standard' &&

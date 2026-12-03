@@ -3,6 +3,7 @@ import { fallCourses, fallRulesets } from '../src/convex/gradeCalculatorFall2026
 import {
 	calculateCourseSummary,
 	expandCourseEntries,
+	toggleExemptValue,
 	type CalculatorCourse
 } from '../src/lib/grade-calculator/runtime';
 import { remainingGradeTargets } from '../src/lib/grade-calculator/targets';
@@ -73,6 +74,90 @@ describe('Fall 2026 syllabus calculators', () => {
 			enteredPossible: 50,
 			currentPercentage: 100,
 			totalKnownPossible: 590
+		});
+	});
+	describe('Retina exemptions', () => {
+		const course = catalogCourse('OPT.6173');
+		const exempt = toggleExemptValue('');
+
+		// 20 quizzes (one low), ten exercises, five exempt exercises, final still blank.
+		function retinaInputs(lastQuiz: string) {
+			const inputs: Record<string, string> = {
+				...allStandardScores(course),
+				'quizzes::1': '0.5',
+				'quizzes::21': lastQuiz,
+				final: ''
+			};
+			for (let i = 11; i <= 15; i++) inputs[`skills::${i}`] = exempt;
+			return inputs;
+		}
+		function neededForA(inputs: Record<string, string>) {
+			return remainingGradeTargets(course, inputs, calculateCourseSummary(course, inputs)).find(
+				(target) => target.label === 'A'
+			)!.neededPercent;
+		}
+
+		test('an exempt quiz never displaces a low real quiz', () => {
+			const inputs = retinaInputs(exempt);
+			expect(calculateCourseSummary(course, inputs)).toMatchObject({
+				earnedPoints: 438,
+				enteredPossible: 440,
+				totalKnownPossible: 590,
+				enteredItemCount: 36,
+				totalItemCount: 38
+			});
+			// Only the final can move: 531 - 438 = 93 of 150 points.
+			expect(neededForA(inputs)).toBe(62);
+			for (const final of [0, 50, 93, 150]) {
+				const summary = calculateCourseSummary(course, { ...inputs, final: String(final) });
+				expect(summary.totalKnownPossible).toBe(590);
+				expect(summary.projectedPercentage).toBeCloseTo((100 * (438 + final)) / 590);
+				expect(summary.currentPercentage).toBeCloseTo((100 * (438 + final)) / 590);
+			}
+		});
+		test('a blank quiz is still projected and can displace the low quiz', () => {
+			const inputs = retinaInputs('');
+			expect(neededForA(inputs)).toBe(61.4);
+			expect(
+				calculateCourseSummary(course, { ...inputs, 'quizzes::21': '2.5', final: '150' })
+					.projectedPercentage
+			).toBe(100);
+		});
+		test('a posted zero can be dropped, but counts when another quiz is exempt', () => {
+			const full = { ...allStandardScores(course), 'quizzes::1': '0' };
+			expect(calculateCourseSummary(course, full).earnedPoints).toBe(590);
+			for (const key of ['quizzes::2', 'quizzes::21']) {
+				expect(calculateCourseSummary(course, { ...full, [key]: exempt })).toMatchObject({
+					earnedPoints: 587.5,
+					enteredPossible: 590,
+					totalKnownPossible: 590
+				});
+			}
+		});
+		test('early grades keep their own denominator', () => {
+			expect(
+				calculateCourseSummary(course, {
+					'quizzes::1': '0',
+					'quizzes::2': '2.5',
+					'quizzes::3': exempt
+				})
+			).toMatchObject({ earnedPoints: 2.5, enteredPossible: 5, totalKnownPossible: 590 });
+		});
+		test('marks past the drop limit and in no-drop groups act as blanks', () => {
+			for (const key of ['quizzes::20', 'unit-exams::1', 'final']) {
+				const marked = { ...retinaInputs(exempt), [key]: exempt };
+				// Quiz 20 takes the one slot, so the mark on quiz 21 is the extra.
+				const blankKey = key === 'quizzes::20' ? 'quizzes::21' : key;
+				const blank = { ...marked, [blankKey]: '' };
+				expect(calculateCourseSummary(course, marked)).toEqual(
+					calculateCourseSummary(course, blank)
+				);
+				expect(neededForA(marked)).toBe(neededForA(blank));
+			}
+		});
+		test('undo restores the earlier score or blank', () => {
+			expect(toggleExemptValue(toggleExemptValue('1.5'))).toBe('1.5');
+			expect(toggleExemptValue(exempt)).toBe('');
 		});
 	});
 	test('Systemic Disease awards the letter at the fixed point boundary and caps the bonus', () => {

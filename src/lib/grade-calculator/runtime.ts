@@ -205,6 +205,29 @@ function parseNumericValue(raw: string | undefined) {
 	return Number.isFinite(value) ? value : null;
 }
 
+// Stored in place of a score; any earlier score follows the marker so undo can restore it.
+const EXEMPT_MARKER = '__exempt__';
+
+export function isExemptValue(raw: string | undefined) {
+	return raw?.startsWith(EXEMPT_MARKER) ?? false;
+}
+
+export function toggleExemptValue(raw: string | undefined) {
+	const value = raw ?? '';
+	return isExemptValue(value) ? value.slice(EXEMPT_MARKER.length) : EXEMPT_MARKER + value;
+}
+
+/** Marked items that use a drop slot, in item order. Markers past the drop limit act as blanks. */
+export function getExemptItemKeys({ entry, items }: ExpandedEntry, inputs: ItemInputMap) {
+	const dropCount = Math.max(0, entry.dropLowestCount ?? 0);
+	return new Set(
+		items
+			.filter((item) => item.contributionType === 'standard' && isExemptValue(inputs[item.key]))
+			.slice(0, dropCount)
+			.map((item) => item.key)
+	);
+}
+
 function getItemScoreRatio(item: TrackableItem, value: number | null) {
 	if (value === null) return null;
 
@@ -268,11 +291,10 @@ function getDroppedPointItemKeys(
 }
 
 function getDroppedWeightedItemKeys(
-	entry: CalculatorEntry,
+	dropCount: number,
 	candidates: Array<{ key: string; ratio: number; share: number }>
 ) {
-	const dropCount = Math.max(0, entry.dropLowestCount ?? 0);
-	if (dropCount === 0 || candidates.length === 0) return new Set<string>();
+	if (dropCount <= 0 || candidates.length === 0) return new Set<string>();
 
 	const ranked = [...candidates].sort((a, b) => {
 		if (a.ratio !== b.ratio) return a.ratio - b.ratio;
@@ -349,7 +371,8 @@ export function calculateCourseSummary(
 			const entry = expanded.entry;
 			const standardWeight = entry.weight ?? 0;
 			const standardItems = expanded.items.filter((item) => item.contributionType === 'standard');
-			totalItemCount += standardItems.length;
+			const exemptKeys = getExemptItemKeys(expanded, inputs);
+			totalItemCount += standardItems.length - exemptKeys.size;
 
 			if (standardWeight > 0 && entry.contributionType !== 'bonus') {
 				totalWeight += standardWeight;
@@ -391,7 +414,10 @@ export function calculateCourseSummary(
 					};
 				})
 				.filter((item): item is { key: string; ratio: number; share: number } => item !== null);
-			const droppedWeightedKeys = getDroppedWeightedItemKeys(entry, scoredItems);
+			const droppedWeightedKeys = getDroppedWeightedItemKeys(
+				(entry.dropLowestCount ?? 0) - exemptKeys.size,
+				scoredItems
+			);
 
 			for (const item of scoredItems) {
 				if (droppedWeightedKeys.has(item.key)) continue;
@@ -465,7 +491,10 @@ export function calculateCourseSummary(
 		const standardItems = expanded.items.filter((item) => item.contributionType !== 'bonus');
 		const bonusItems = expanded.items.filter((item) => item.contributionType === 'bonus');
 
+		const exemptKeys = getExemptItemKeys(expanded, inputs);
+
 		for (const item of expanded.items) {
+			if (exemptKeys.has(item.key)) continue;
 			totalItemCount += 1;
 			const value = parseNumericValue(inputs[item.key]);
 			if (value !== null) {
@@ -482,13 +511,14 @@ export function calculateCourseSummary(
 		}
 
 		const projectableItems = standardItems.filter(
-			(item) => item.pointsPossible !== null && item.pointsPossible > 0
+			(item) => item.pointsPossible !== null && item.pointsPossible > 0 && !exemptKeys.has(item.key)
 		);
 		const projectedScores = projectableItems.map((item) => ({
 			item,
 			value: parseNumericValue(inputs[item.key]) ?? 0
 		}));
-		const dropCount = expanded.entry.dropLowestCount ?? 0;
+		// Each exempt item already used one drop.
+		const dropCount = (expanded.entry.dropLowestCount ?? 0) - exemptKeys.size;
 		const droppedProjectedKeys = getDroppedPointItemKeys(dropCount, projectedScores);
 
 		for (const { item, value } of projectedScores) {
