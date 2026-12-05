@@ -110,14 +110,14 @@
 					disabled={qs.isOptionEliminated(option.id) || qs.showSolution}
 				/>
 				<span
-					class="flex min-w-0 grow items-baseline gap-2 text-wrap break-words {compact
+					class="grow text-wrap break-words {compact
 						? 'ml-2 md:ml-3 my-2 md:my-3 text-xs md:text-sm'
 						: 'ml-3 md:ml-4 my-3 text-base'}"
 				>
-					<span class="shrink-0 font-semibold select-none">{String.fromCharCode(65 + i)}.</span>
+					<span class="font-semibold mr-2 select-none">{String.fromCharCode(65 + i)}.</span>
 					<!-- eslint-disable svelte/no-at-html-tags -->
 					<span
-						class="min-w-0 {qs.isOptionEliminated(option.id)
+						class="{qs.isOptionEliminated(option.id)
 							? 'line-through opacity-50'
 							: ''} tiptap-content">{@html sanitizeHtml(option.text)}</span
 					>
