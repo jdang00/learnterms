@@ -15,7 +15,9 @@
 	import type { Doc } from '../../../convex/_generated/dataModel';
 	import { fileKind, formatDate } from './contentLibrary';
 	import { formatBytes } from '#lib/utils/format.js';
+	import { getErrorText } from '#lib/utils/errorHandling.js';
 	import { documentPipeline } from './documentPipeline';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Tip } from '#lib/components/ui/tooltip/index.js';
 
@@ -43,6 +45,27 @@
 			resumeError = e instanceof Error ? e.message : 'Could not resume processing';
 		} finally {
 			resuming = false;
+		}
+	}
+	const failedMapping = $derived(
+		document.metadata?.ingestionStatus === 'indexed' &&
+			document.metadata.topicMapping?.status === 'failed'
+			? document.metadata.topicMapping
+			: null
+	);
+	let retrying = $state(false);
+	let retryError = $state('');
+	async function retryMapping() {
+		retrying = true;
+		retryError = '';
+		try {
+			await client.mutation(api.questionStudio.mappingState.retryDocumentTopicMapping, {
+				documentId: document._id
+			});
+		} catch (e) {
+			retryError = getErrorText(e);
+		} finally {
+			retrying = false;
 		}
 	}
 	type Step = {
@@ -168,6 +191,21 @@
 				<span class="font-medium">{progress.label}</span>
 				<span class="text-foreground/50"> · Stage {progress.current + 1} of 4</span>
 			</p>
+		{/if}
+		{#if failedMapping}
+			<Alert.Root tone="error" class="mt-4 rounded-xl py-2.5 text-xs">
+				<TriangleAlert />
+				<Alert.Title>Topic mapping failed</Alert.Title>
+				<Alert.Description class="space-y-2">
+					<p class="break-words leading-relaxed">
+						{failedMapping.error ?? 'No error was recorded.'}
+					</p>
+					<Button variant="soft" tone="neutral" size="xs" loading={retrying} onclick={retryMapping}
+						>Retry mapping</Button
+					>
+					{#if retryError}<p class="text-error-ink">{retryError}</p>{/if}
+				</Alert.Description>
+			</Alert.Root>
 		{/if}
 		{#if document.metadata?.indexError}
 			<div class="mt-4 flex gap-2 rounded-xl bg-error/10 p-3 text-xs text-error-ink">

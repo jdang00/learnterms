@@ -8,7 +8,14 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
 	import type { Doc } from '../../../convex/_generated/dataModel';
-	import { docHue, fileKind, formatPages, relativeTime, type ViewMode } from './contentLibrary';
+	import {
+		docHue,
+		fileKind,
+		formatPages,
+		relativeTime,
+		type DrawerTab,
+		type ViewMode
+	} from './contentLibrary';
 	import { formatBytes } from '#lib/utils/format.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -31,9 +38,13 @@
 		isDrawerOpen: boolean;
 		selectedDocumentId: string;
 		onAdd: () => void;
-		onSelect: (doc: Doc<'contentLib'>) => void;
+		onSelect: (doc: Doc<'contentLib'>, tab?: DrawerTab) => void;
 		onRename: (doc: Doc<'contentLib'>) => void;
 	} = $props();
+
+	// Send failed documents straight to the panel that explains the failure.
+	const select = (doc: Doc<'contentLib'>) =>
+		onSelect(doc, documentPipeline(doc.metadata).failed ? 'properties' : undefined);
 </script>
 
 {#if isLoading}
@@ -95,7 +106,7 @@
 					class="doc-card flex h-52 w-full flex-col overflow-hidden rounded-2xl border bg-background text-left transition-all duration-200 hover:-translate-y-1 {isSelected
 						? 'border-primary ring-1 ring-primary'
 						: 'border-border hover:border-[color-mix(in_oklab,var(--kind)_45%,var(--line))]'}"
-					onclick={() => onSelect(doc)}
+					onclick={() => select(doc)}
 				>
 					<div class="doc-stage relative h-28 w-full shrink-0 overflow-hidden">
 						<span
@@ -193,7 +204,7 @@
 							: 'sm:grid-cols-[1fr_4rem_5rem_7rem_2.25rem]'} {isSelected
 							? 'bg-primary/5'
 							: 'hover:bg-muted/60'}"
-						onclick={() => onSelect(doc)}
+						onclick={() => select(doc)}
 					>
 						<div class="flex min-w-0 items-center gap-3">
 							<div class="relative shrink-0">

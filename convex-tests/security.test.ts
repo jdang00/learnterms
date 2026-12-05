@@ -673,6 +673,30 @@ test('foreign staff cannot edit, delete, or create content through direct reques
 	expect(await t.run((ctx) => ctx.db.get(ids.questionId))).not.toBeNull();
 });
 
+test('topic mapping retries are curator-only and scoped to the document cohort', async () => {
+	const { t, ids, student, outside, curator } = await setup();
+	const documentId = await t.run((ctx) =>
+		ctx.db.insert('contentLib', {
+			title: 'Lecture',
+			cohortId: ids.cohortId,
+			updatedAt: 1,
+			metadata: {
+				storageProvider: 'r2',
+				ragEntryId: 'entry',
+				ingestionStatus: 'indexed',
+				indexedAt: 1,
+				topicMapping: { sourceIndexedAt: 1, status: 'failed', startedAt: 1, error: 'x' }
+			}
+		})
+	);
+	const retry = (caller: typeof curator) =>
+		caller.mutation(api.questionStudio.mappingState.retryDocumentTopicMapping, { documentId });
+	await expect(retry(t)).rejects.toThrow();
+	await expect(retry(student)).rejects.toThrow();
+	await expect(retry(outside)).rejects.toThrow('Unauthorized');
+	await expect(retry(curator)).resolves.toBeNull();
+});
+
 test('shared access helpers reject deleted users and foreign or deleted classes across modules', async () => {
 	const { t, student, dev, ids } = await setup();
 	await expect(

@@ -395,23 +395,20 @@ export const liveWorkerTaskValidator = v.object({
 	reservedConcepts: v.optional(v.array(v.string()))
 });
 
+// Lengths and counts are trimmed by clampTopic; caps here would reject otherwise usable maps.
 export const topicMapSchema = z.object({
 	topics: z
 		.array(
 			z.object({
-				topicId: z.string().min(2).max(80),
-				title: z.string().min(2).max(120),
-				summary: z.string().min(10).max(900),
-				pageNumbers: z.array(z.number().int().positive()).min(1),
-				learningObjectives: z.array(z.string().min(3).max(180)).min(1).max(6),
-				keyTerms: z.array(z.string().min(1).max(80)).max(12),
-				suggestedTypes: z
-					.array(z.enum(['learn', 'clinical', 'criticalThinking']))
-					.min(1)
-					.max(3),
-				estimatedQuestionCapacity: z.number().int().min(1).max(10)
+				topicId: z.string(),
+				title: z.string().min(1),
+				summary: z.string(),
+				pageNumbers: z.array(z.number()),
+				learningObjectives: z.array(z.string()),
+				keyTerms: z.array(z.string()),
+				suggestedTypes: z.array(z.enum(['learn', 'clinical', 'criticalThinking'])),
+				estimatedQuestionCapacity: z.number()
 			})
 		)
 		.min(1)
-		.max(24)
 });

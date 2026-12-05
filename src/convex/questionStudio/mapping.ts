@@ -1,3 +1,4 @@
+import { NoObjectGeneratedError } from 'ai';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -16,6 +17,21 @@ import { loadMarkdownPages, pagesToPromptText, selectPages } from './sourceRetri
 import { STAGE_MODELS } from '../aiModels';
 
 export const MAPPING_VERSION = 'question-types-v4';
+// Adaptive thinking shares this budget with the JSON answer.
+const MAPPING_MAX_OUTPUT_TOKENS = 16000;
+const MAX_TOPICS_PER_GROUP = 24;
+
+export function describeMappingError(error: unknown, pageLabel: string) {
+	if (NoObjectGeneratedError.isInstance(error)) {
+		const reason =
+			error.finishReason === 'length'
+				? 'the response ran past its length limit'
+				: 'the response was not a valid topic map';
+		return `Mapping ${pageLabel} failed twice: ${reason}.`;
+	}
+	const message = error instanceof Error ? error.message : 'Topic mapping failed';
+	return `Mapping ${pageLabel} failed: ${message}`;
+}
 
 export const autoMapIndexedDocument = internalAction({
 	args: {
@@ -103,26 +119,46 @@ export const autoMapIndexedDocument = internalAction({
 					count: group.reduce((n, p) => n + p.text.length, 0) + 10000,
 					throws: true
 				});
-				const result = await agent.generateObject(
-					ctx,
-					{ threadId, userId: agentUserId },
-					{
-						schema: topicMapSchema,
-						providerOptions: QUESTION_STUDIO_MAPPING_PROVIDER_OPTIONS,
-						maxOutputTokens: 10000,
-						maxRetries: 0,
-						prompt: [MAPPING_INSTRUCTIONS, pagesToPromptText(group, Number.MAX_SAFE_INTEGER)].join(
-							'\n\n'
-						)
-					},
-					{ storageOptions: { saveMessages: 'none' } }
-				);
+				const generate = () =>
+					agent.generateObject(
+						ctx,
+						{ threadId, userId: agentUserId },
+						{
+							schema: topicMapSchema,
+							providerOptions: QUESTION_STUDIO_MAPPING_PROVIDER_OPTIONS,
+							maxOutputTokens: MAPPING_MAX_OUTPUT_TOKENS,
+							maxRetries: 0,
+							prompt: [
+								MAPPING_INSTRUCTIONS,
+								pagesToPromptText(group, Number.MAX_SAFE_INTEGER)
+							].join('\n\n')
+						},
+						{ storageOptions: { saveMessages: 'none' } }
+					);
+				const pageLabel = `pages ${group[0].pageNumber}–${group[group.length - 1].pageNumber}`;
+				let result: Awaited<ReturnType<typeof generate>>;
+				try {
+					result = await generate().catch((error) => {
+						if (!NoObjectGeneratedError.isInstance(error)) throw error;
+						return generate();
+					});
+				} catch (error) {
+					throw new Error(describeMappingError(error, pageLabel));
+				}
 				const allowed = new Set(group.map((p) => p.pageNumber));
-				for (const topic of result.object.topics) {
+				for (const topic of result.object.topics.slice(0, MAX_TOPICS_PER_GROUP)) {
 					const validPages = topic.pageNumbers.filter((p) => allowed.has(p));
 					if (!validPages.length) continue;
 					topics.push({
-						...clampTopic({ ...topic, pageNumbers: validPages }, group, topics.length),
+						...clampTopic(
+							{
+								...topic,
+								pageNumbers: validPages,
+								suggestedTypes: topic.suggestedTypes.length ? topic.suggestedTypes : undefined
+							},
+							group,
+							topics.length
+						),
 						topicId: `topic-${topics.length + 1}`
 					});
 				}

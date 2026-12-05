@@ -318,3 +318,36 @@ test('a batch past the per-user start limit defers mapping instead of failing', 
 		{ documentId: ids.documentId, sourceIndexedAt: 7, triggeredByClerkUserId: 'owner' }
 	]);
 });
+
+test('curators can retry a failed upload map from the library, but not one already running', async () => {
+	const { t, ids, owner } = await setup();
+	const metadata = {
+		indexedAt: 1,
+		ingestionStatus: 'indexed' as const,
+		storageProvider: 'r2',
+		ragEntryId: 'entry'
+	};
+	await t.run((ctx) => ctx.db.patch(ids.documentId, { metadata }));
+	const args = { documentId: ids.documentId, sourceIndexedAt: 1 };
+	await t.mutation(internal.questionStudio.mappingState.claimDocumentTopicMapping, args);
+	const retry = () =>
+		owner.mutation(api.questionStudio.mappingState.retryDocumentTopicMapping, {
+			documentId: ids.documentId
+		});
+	await expect(retry()).rejects.toThrow('not waiting on topic mapping');
+	await t.mutation(internal.questionStudio.mappingState.failDocumentTopicMapping, {
+		...args,
+		error: 'Mapping pages 1–1 failed twice: the response was not a valid topic map.'
+	});
+	await retry();
+	const document = await t.run((ctx) => ctx.db.get(ids.documentId));
+	expect(document?.metadata?.topicMapping).toBeUndefined();
+	const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+	expect(scheduled.at(-1)).toMatchObject({
+		name: 'questionStudio/mapping:autoMapIndexedDocument',
+		args: [{ documentId: ids.documentId, sourceIndexedAt: 1, triggeredByClerkUserId: 'owner' }]
+	});
+	expect(
+		await t.mutation(internal.questionStudio.mappingState.claimDocumentTopicMapping, args)
+	).toEqual({ status: 'claimed' });
+});

@@ -1,6 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
+import type { Doc } from '../_generated/dataModel';
 import { internalMutation } from '../_generated/server';
+import { authCuratorMutation } from '../authQueries';
 import { MAPPING_VERSION } from './mapping';
 import { questionStudioRateLimiter } from './runtime';
 import { topicInputValidator } from './shared';
@@ -195,6 +197,42 @@ export const resetFailedDocumentTopicMapping = internalMutation({
 		delete updatedMetadata.topicMapping;
 		await ctx.db.patch(documentId, { metadata: updatedMetadata });
 		return true;
+	}
+});
+
+// Indexed but unmapped, and no mapping run is in flight for the current revision.
+function canRetryMapping(document: Doc<'contentLib'>) {
+	const metadata = document.metadata;
+	const mapping = metadata?.topicMapping;
+	return (
+		!document.deletedAt &&
+		metadata?.storageProvider === 'r2' &&
+		!!metadata.ragEntryId &&
+		metadata.ingestionStatus === 'indexed' &&
+		metadata.indexedAt !== undefined &&
+		!(mapping?.status === 'running' && mapping.sourceIndexedAt === metadata.indexedAt)
+	);
+}
+
+export const retryDocumentTopicMapping = authCuratorMutation({
+	args: { documentId: v.id('contentLib') },
+	returns: v.null(),
+	handler: async (ctx, { documentId }) => {
+		const document = await ctx.db.get(documentId);
+		if (!document || document.deletedAt) throw new Error('Document not found');
+		if (ctx.user.role !== 'dev' && ctx.user.cohortId !== document.cohortId)
+			throw new Error('Unauthorized for this cohort');
+		if (!canRetryMapping(document))
+			throw new Error('This document is not waiting on topic mapping');
+		const metadata = { ...document.metadata };
+		delete metadata.topicMapping;
+		await ctx.db.patch(documentId, { metadata });
+		await ctx.scheduler.runAfter(0, internal.questionStudio.mapping.autoMapIndexedDocument, {
+			documentId,
+			sourceIndexedAt: metadata.indexedAt,
+			triggeredByClerkUserId: ctx.user.clerkUserId
+		});
+		return null;
 	}
 });
 
