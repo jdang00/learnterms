@@ -1,47 +1,37 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import X from '@lucide/svelte/icons/x';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Shuffle from '@lucide/svelte/icons/shuffle';
-	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { QUESTION_TYPES } from '#lib/types.js';
 	import type { QuestionEditorState } from './questionEditor.svelte';
+	import type { QuestionAssist } from './questionAssist.svelte';
+	import QuestionAssistControl from './QuestionAssistControl.svelte';
 
-	let { form, onGenerate }: { form: QuestionEditorState; onGenerate: () => void } = $props();
+	let {
+		form,
+		assist,
+		moduleId
+	}: { form: QuestionEditorState; assist: QuestionAssist; moduleId: string } = $props();
 	const isTrueFalse = $derived(form.questionType === QUESTION_TYPES.TRUE_FALSE);
 	const isMultipleChoice = $derived(form.questionType === QUESTION_TYPES.MULTIPLE_CHOICE);
 </script>
 
 <!-- Multiple Choice / True False -->
 <div class="space-y-4">
-	<div class="flex items-center justify-between">
-		<div class="flex items-center gap-3">
+	<div class="flex items-center justify-between gap-2">
+		<div class="flex shrink-0 items-center gap-3">
 			<div class="label-caps">Options</div>
-			<span class="text-[10px] text-foreground/40 font-medium hidden sm:inline"
-				>Ctrl + Enter to toggle correct</span
-			>
-		</div>
-		<div class="flex items-center gap-1">
-			{#if isMultipleChoice}
-				<Button
-					variant="ghost"
-					tone="neutral"
-					size="xs"
-					class="gap-1"
-					onclick={onGenerate}
-					title={form.canGenerateAI()
-						? 'Generate distractor options with AI'
-						: 'Add stem and correct answer first'}
+			{#if !assist.runId && !assist.error}
+				<span class="text-[10px] text-foreground/40 font-medium hidden sm:inline"
+					>Ctrl + Enter to toggle correct</span
 				>
-					{#if form.isGeneratingAI}
-						<Spinner class="size-3" />
-					{:else}
-						<Sparkles size={12} />
-					{/if}
-					<span class="hidden sm:inline">Question Studio</span>
-				</Button>
+			{/if}
+		</div>
+		<div class="flex min-w-0 items-center gap-1">
+			<QuestionAssistControl {assist} {moduleId} />
+			{#if isMultipleChoice}
 				<Button
 					variant="ghost"
 					tone="neutral"

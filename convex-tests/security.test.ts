@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest';
 import { convexTest } from 'convex-test';
 import polar from '@convex-dev/polar/test';
+import rateLimiter from '@convex-dev/rate-limiter/test';
 import schema from '../src/convex/schema';
 import { api, internal } from '../src/convex/_generated/api';
 import * as migrationAttempts from '../src/convex/migrations/attempts';
@@ -17,6 +18,7 @@ const modules = import.meta.glob('../src/convex/**/*.ts');
 async function setup() {
 	const t = convexTest(schema, modules);
 	polar.register(t);
+	rateLimiter.register(t);
 	const ids = await t.run(async (ctx) => {
 		const schoolId = await ctx.db.insert('school', {
 			name: 'School',
@@ -483,6 +485,31 @@ test('module activity is staff-only and scoped to the cohort', async () => {
 			cohortId: ids.otherCohortId,
 			moduleId: ids.moduleId
 		})
+	).rejects.toThrow();
+});
+
+test('AI assist runs are curator-only, cohort-scoped and visible only to the curator who started them', async () => {
+	const { t, student, outside, curator, admin, ids } = await setup();
+	const start = (caller: typeof curator) =>
+		caller.mutation(api.questionAssist.runs.startQuestionAssist, {
+			moduleId: ids.moduleId,
+			questionType: 'multiple_choice',
+			stem: 'Which drug contracts the ciliary muscle?',
+			correct: ['Pilocarpine'],
+			wrong: [],
+			distractorCount: 3,
+			rationale: ''
+		});
+	for (const caller of [t, student, outside]) await expect(start(caller)).rejects.toThrow();
+	const runId = await start(curator);
+	await expect(
+		curator.query(api.questionAssist.runs.getQuestionAssistRun, { runId })
+	).resolves.toMatchObject({ status: 'running' });
+	await expect(
+		admin.query(api.questionAssist.runs.getQuestionAssistRun, { runId })
+	).resolves.toBeNull();
+	await expect(
+		student.query(api.questionAssist.runs.getQuestionAssistRun, { runId })
 	).rejects.toThrow();
 });
 

@@ -13,6 +13,7 @@
 	import { createToolbarCommands } from './editor/toolbar';
 	import { QuestionEditorState, type QuestionItem } from './editor/questionEditor.svelte';
 	import { QuestionMediaQueue } from './editor/questionMediaQueue.svelte';
+	import { QuestionAssist } from './editor/questionAssist.svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api.js';
 	import type { Id } from '../../../convex/_generated/dataModel';
@@ -62,6 +63,8 @@
 		busy: () => form.isSubmitting,
 		onChange: () => onChange()
 	});
+
+	const assist = new QuestionAssist(client, form, () => $rationaleEditor);
 
 	// Exam findings are in beta and limited to manually written questions.
 	const canEditExamFindings = $derived(!editingQuestion?.aiGenerated);
@@ -225,6 +228,7 @@
 		if (appliedEditorResetKey === resetKey) return;
 		appliedEditorResetKey = resetKey;
 		const { stem, rationale } = form.reset(editingQuestion, mode, initialAddStatus);
+		assist.dismiss();
 		if ($editor && $editor.getHTML() !== stem) {
 			$editor.commands.setContent(stem, { emitUpdate: false });
 		}
@@ -236,11 +240,6 @@
 	const questions = useQuery(api.questions.read.getQuestionsByModule, () =>
 		moduleId ? { id: moduleId as Id<'module'> } : 'skip'
 	);
-
-	// AI Assistant - inline generation
-	function generateAIOptions() {
-		window.open('/admin/question-studio', '_blank', 'noopener,noreferrer');
-	}
 
 	async function handleSubmit() {
 		if (media.isUploading || form.isSubmitting) return;
@@ -370,11 +369,11 @@
 				{#if form.questionType === QUESTION_TYPES.FREE_RESPONSE}
 					<FreeResponseOptions {form} />
 				{:else if form.questionType === QUESTION_TYPES.FILL_IN_THE_BLANK}
-					<FillInTheBlankOptions {form} onGenerate={generateAIOptions} />
+					<FillInTheBlankOptions {form} {assist} {moduleId} />
 				{:else if form.questionType === QUESTION_TYPES.MATCHING}
 					<MatchingOptions {form} />
 				{:else}
-					<ChoiceOptions {form} onGenerate={generateAIOptions} />
+					<ChoiceOptions {form} {assist} {moduleId} />
 				{/if}
 			</div>
 

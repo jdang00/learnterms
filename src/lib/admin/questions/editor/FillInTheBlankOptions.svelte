@@ -5,37 +5,27 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { SelectField } from '#lib/components/ui/select/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import X from '@lucide/svelte/icons/x';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import {
 		FITB_MODE_LABELS,
 		type FitbMode,
 		type QuestionEditorState
 	} from './questionEditor.svelte';
+	import type { QuestionAssist } from './questionAssist.svelte';
+	import QuestionAssistControl from './QuestionAssistControl.svelte';
 
-	let { form, onGenerate }: { form: QuestionEditorState; onGenerate: () => void } = $props();
+	let {
+		form,
+		assist,
+		moduleId
+	}: { form: QuestionEditorState; assist: QuestionAssist; moduleId: string } = $props();
 </script>
 
 <div class="space-y-4">
-	<div class="flex items-center justify-between mb-2">
-		<div class="label-caps">Accepted Answers</div>
-		<Button
-			variant="ghost"
-			tone="neutral"
-			size="xs"
-			class="gap-1"
-			onclick={onGenerate}
-			tooltip="Create source-grounded questions in Question Studio"
-		>
-			{#if form.isGeneratingAI}
-				<Spinner class="size-3" />
-			{:else}
-				<Sparkles size={12} />
-			{/if}
-			<span class="hidden sm:inline">Question Studio</span>
-		</Button>
+	<div class="flex items-center justify-between gap-2 mb-2">
+		<div class="label-caps shrink-0">Accepted Answers</div>
+		<QuestionAssistControl {assist} {moduleId} />
 	</div>
 	<Card.Root class="gap-0 py-0 shadow-xs">
 		<Card.Content class="gap-4 p-4">

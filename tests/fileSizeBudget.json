@@ -2,7 +2,7 @@
 	"src/convex/badges.ts": 945,
 	"src/convex/gradeCalculatorCatalog.ts": 779,
 	"src/convex/progress.ts": 951,
-	"src/convex/schema.ts": 1137,
+	"src/convex/schema.ts": 1134,
 	"src/convex/userProgress.ts": 638,
 	"src/lib/admin/questions/ExamFindingEditorCard.svelte": 811,
 	"src/lib/components/calculator/CalculatorPanel.svelte": 656,

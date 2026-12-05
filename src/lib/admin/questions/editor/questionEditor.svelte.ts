@@ -164,7 +164,6 @@ export class QuestionEditorState {
 	saveError = $state<string | null>(null);
 	isRationaleError = $state(false);
 	isSubmitting = $state(false);
-	isGeneratingAI = $state(false);
 
 	constructor(private readonly notify: () => void) {}
 
@@ -484,14 +483,6 @@ export class QuestionEditorState {
 			this.correctAnswers = [...this.correctAnswers, indexStr];
 		}
 		this.notify();
-	}
-
-	canGenerateAI(): boolean {
-		if (this.isGeneratingAI || this.questionStem.trim().length === 0) return false;
-		if (this.questionType === QUESTION_TYPES.MULTIPLE_CHOICE) return this.correctAnswers.length > 0;
-		if (this.questionType === QUESTION_TYPES.FILL_IN_THE_BLANK)
-			return this.fitbAnswers.some((row) => row.value.trim().length > 0);
-		return false;
 	}
 
 	// ── saving ───────────────────────────────────────────────────────────────

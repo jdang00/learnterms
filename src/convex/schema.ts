@@ -2,6 +2,7 @@ import { gradeEntryRules } from './gradeCalculatorTypes';
 import { acceptanceValidator, freeResponseGradeValidator } from './freeResponseValidators';
 import { examFindingsStyleValidator, examFindingsValidator } from './examFindingsValidators';
 import { questionExemplarsTable } from './questionStudio/exemplarValidators';
+import { questionAssistRunsTable } from './questionAssist/validators';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
@@ -380,12 +381,7 @@ export default defineSchema({
 		// DEPRECATED: retained temporarily for legacy question records
 		explanation: v.optional(v.string()),
 		aiGenerated: v.boolean(),
-		createdBy: v.optional(
-			v.object({
-				firstName: v.string(),
-				lastName: v.string()
-			})
-		),
+		createdBy: v.optional(v.object({ firstName: v.string(), lastName: v.string() })),
 		status: v.string(),
 		searchText: v.optional(v.string()),
 		flagCount: v.optional(v.number())
@@ -1024,6 +1020,7 @@ export default defineSchema({
 		.index('by_documentId', ['documentId'])
 		.index('by_documentId_pageRange', ['documentId', 'startPage', 'endPage'])
 		.index('by_cohortId', ['cohortId']),
+	questionAssistRuns: questionAssistRunsTable,
 	questionStudioJobs: defineTable({
 		sourceMode: v.optional(v.union(v.literal('topics'), v.literal('pages'))),
 		selectedPageNumbers: v.optional(v.array(v.number())),

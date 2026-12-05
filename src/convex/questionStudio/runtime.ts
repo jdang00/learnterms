@@ -20,6 +20,7 @@ export async function captureTelemetry(
 export const questionStudioRateLimiter = new RateLimiter(components.rateLimiter, {
 	questionStudioGenerationStart: { kind: 'fixed window', rate: 6, period: 10 * MINUTE },
 	questionStudioGlobalGenerationStart: { kind: 'fixed window', rate: 80, period: MINUTE },
+	questionAssistStart: { kind: 'fixed window', rate: 30, period: 10 * MINUTE },
 	questionStudioTokenUsagePerUser: {
 		kind: 'token bucket',
 		rate: 120_000,

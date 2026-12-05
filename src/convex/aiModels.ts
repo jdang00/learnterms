@@ -18,7 +18,9 @@ export const STAGE_MODELS = {
 	planning: CLAUDE_HAIKU,
 	freeResponse: CLAUDE_HAIKU,
 	emoji: CLAUDE_HAIKU,
-	ragChat: CLAUDE_HAIKU
+	ragChat: CLAUDE_HAIKU,
+	// AI assist in the question editor: options and rationale for a curator's own question.
+	assist: CLAUDE_SONNET
 } as const satisfies Record<string, ClaudeModel>;
 
 // Anthropic has no embeddings; these stay on OpenRouter so existing RAG indexes remain valid.
