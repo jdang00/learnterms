@@ -371,7 +371,7 @@
 				{:else if form.questionType === QUESTION_TYPES.FILL_IN_THE_BLANK}
 					<FillInTheBlankOptions {form} {assist} {moduleId} />
 				{:else if form.questionType === QUESTION_TYPES.MATCHING}
-					<MatchingOptions {form} />
+					<MatchingOptions {form} {assist} {moduleId} />
 				{:else}
 					<ChoiceOptions {form} {assist} {moduleId} />
 				{/if}

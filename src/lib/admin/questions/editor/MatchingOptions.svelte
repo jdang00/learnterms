@@ -6,8 +6,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import type { QuestionEditorState } from './questionEditor.svelte';
+	import type { QuestionAssist } from './questionAssist.svelte';
+	import QuestionAssistControl from './QuestionAssistControl.svelte';
 
-	let { form }: { form: QuestionEditorState } = $props();
+	let {
+		form,
+		assist,
+		moduleId
+	}: { form: QuestionEditorState; assist?: QuestionAssist; moduleId?: string } = $props();
 	let root = $state<HTMLElement | null>(null);
 
 	type Side = 'prompt' | 'answer';
@@ -86,9 +92,12 @@
 {/snippet}
 
 <div bind:this={root} class="space-y-4">
-	<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-		<h3 class="label-caps">Matching pairs</h3>
-		<span class="text-xs tabular-nums text-muted-foreground">{summary}</span>
+	<div class="flex items-center justify-between gap-2">
+		<div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+			<h3 class="label-caps">Matching pairs</h3>
+			<span class="text-xs tabular-nums text-muted-foreground">{summary}</span>
+		</div>
+		{#if assist && moduleId}<QuestionAssistControl {assist} {moduleId} />{/if}
 	</div>
 
 	<ol class="space-y-3">

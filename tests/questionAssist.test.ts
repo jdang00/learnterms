@@ -7,6 +7,7 @@ import {
 	unsupportedQuotes
 } from '../src/convex/questionAssist/checks';
 import { runAssistLoop, type AssistHit } from '../src/convex/questionAssist/loop';
+import { formatAssistRequest } from '../src/convex/questionAssist/prompt';
 import type { AgentTurnResult } from '../src/convex/questionStudio/provider';
 import type { AssistInput, AssistStep } from '../src/convex/questionAssist/validators';
 
@@ -234,4 +235,38 @@ describe('assist loop', () => {
 		);
 		expect(outcome.result.distractors).toEqual(many);
 	});
+});
+
+test('matching and fill-in-the-blank requests list their answers in their own terms', () => {
+	const base = {
+		className: 'Class',
+		moduleTitle: 'Module',
+		documents: [],
+		examples: [],
+		initialHits: ''
+	};
+	const matching = formatAssistRequest({
+		...base,
+		input: {
+			...input,
+			questionType: 'matching',
+			correct: ['CRAO → Cherry-red spot', 'BRAO → Hollenhorst plaque'],
+			wrong: ['Macular star'],
+			distractorCount: 0
+		}
+	});
+	expect(matching).toContain(
+		'Pairs (all correct):\n- CRAO → Cherry-red spot\n- BRAO → Hollenhorst plaque'
+	);
+	expect(matching).toContain('Unpaired answers (keep): Macular star');
+	const fitb = formatAssistRequest({
+		...base,
+		input: {
+			...input,
+			questionType: 'fill_in_the_blank',
+			correct: ['90', 'ninety'],
+			distractorCount: 0
+		}
+	});
+	expect(fitb).toContain('Accepted answers: 90 | ninety');
 });

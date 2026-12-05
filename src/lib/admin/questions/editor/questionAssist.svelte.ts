@@ -22,8 +22,31 @@ type Snapshot = {
 const ASSIST_TYPES: string[] = [
 	QUESTION_TYPES.MULTIPLE_CHOICE,
 	QUESTION_TYPES.TRUE_FALSE,
-	QUESTION_TYPES.FILL_IN_THE_BLANK
+	QUESTION_TYPES.FILL_IN_THE_BLANK,
+	QUESTION_TYPES.MATCHING
 ];
+
+/** What the AI is told is correct, and what the curator already wrote as wrong, per type. */
+function assistAnswers(form: QuestionEditorState) {
+	if (form.questionType === QUESTION_TYPES.FILL_IN_THE_BLANK)
+		return { correct: form.fitbAnswers.map((row) => row.value.trim()).filter(Boolean), wrong: [] };
+	if (form.questionType === QUESTION_TYPES.MATCHING)
+		return {
+			correct: form.matchingRows
+				.filter((row) => row.prompt?.trim() && row.answer?.trim())
+				.map((row) => `${row.prompt!.trim()} → ${row.answer!.trim()}`),
+			wrong: form.matchingRows
+				.filter((row) => !row.prompt?.trim() && row.answer?.trim())
+				.map((row) => row.answer!.trim())
+		};
+	return {
+		correct: form.correctAnswers.map((index) => form.options[Number(index)]?.text.trim() ?? ''),
+		wrong: form.options
+			.filter((option, index) => !form.correctAnswers.includes(String(index)))
+			.map((option) => option.text.trim())
+			.filter(Boolean)
+	};
+}
 
 /** Wrong options to ask for: every empty slot, and enough to reach four options. */
 export function distractorsNeeded(options: EditorOption[], correctAnswers: string[]) {
@@ -90,9 +113,11 @@ export class QuestionAssist {
 	blocker = $derived.by(() => {
 		const form = this.form;
 		if (!form.stemText.trim()) return 'Write the stem first';
+		const { correct } = assistAnswers(form);
 		if (form.questionType === QUESTION_TYPES.FILL_IN_THE_BLANK)
-			return form.fitbAnswers.some((row) => row.value.trim()) ? null : 'Add the answer first';
-		const correct = form.correctAnswers.map((index) => form.options[Number(index)]?.text.trim());
+			return correct.length ? null : 'Add the answer first';
+		if (form.questionType === QUESTION_TYPES.MATCHING)
+			return correct.length ? null : 'Add a matching pair first';
 		if (correct.length === 0) return 'Mark the correct answer first';
 		if (correct.some((text) => !text)) return 'Type the correct answer first';
 		return null;
@@ -103,16 +128,7 @@ export class QuestionAssist {
 	async start(moduleId: string) {
 		if (this.blocker || this.busy) return;
 		const form = this.form;
-		const isFitb = form.questionType === QUESTION_TYPES.FILL_IN_THE_BLANK;
-		const correct = isFitb
-			? form.fitbAnswers.map((row) => row.value.trim()).filter(Boolean)
-			: form.correctAnswers.map((index) => form.options[Number(index)].text.trim());
-		const wrong = isFitb
-			? []
-			: form.options
-					.filter((option, index) => !form.correctAnswers.includes(String(index)))
-					.map((option) => option.text.trim())
-					.filter(Boolean);
+		const { correct, wrong } = assistAnswers(form);
 		this.error = null;
 		this.starting = true;
 		try {

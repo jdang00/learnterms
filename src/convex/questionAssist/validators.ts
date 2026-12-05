@@ -4,15 +4,17 @@ import { v, type Infer } from 'convex/values';
 export const assistQuestionType = v.union(
 	v.literal('multiple_choice'),
 	v.literal('true_false'),
-	v.literal('fill_in_the_blank')
+	v.literal('fill_in_the_blank'),
+	v.literal('matching')
 );
 
 export const assistInput = {
 	questionType: assistQuestionType,
 	/** Plain text of the stem. */
 	stem: v.string(),
+	/** Keyed answers; accepted answers for fill in the blank; "prompt → answer" pairs for matching. */
 	correct: v.array(v.string()),
-	/** Wrong options the curator already wrote; they stay as they are. */
+	/** Wrong options the curator already wrote, or unpaired answers for matching; they stay as they are. */
 	wrong: v.array(v.string()),
 	/** How many new wrong options to write. */
 	distractorCount: v.number(),

@@ -42,7 +42,17 @@ The rationale box (existingRationale) can hold three kinds of text:
 
 Source: pick the one document whose pages best support the answer and rationale, and list the one to four pages that do. Use the document's ID from the list (D1, D2, …). Use null and no pages when nothing relevant turned up.
 
-For true/false and fill-in-the-blank questions, write no wrong options; write only the rationale and pick the source.`;
+For true/false, fill-in-the-blank and matching questions, write no wrong options; write the rationale and pick the source, researching the course material exactly as you would for multiple choice.
+- Fill in the blank: the accepted answers are all correct spellings or forms of one answer. Explain what the answer is and why it completes the statement, as a teaching point.
+- Matching: each pair is given as "prompt → answer". Write ordinary teaching prose, like any other rationale, with one or two sentences per pair in the order given, each saying what links the two ("Central retinal artery occlusion produces a cherry-red spot because…"). Never copy the arrow notation or label pairs. For an unpaired answer, say only what it is or what it belongs to, never that it is unpaired or left over.`;
+
+function answerLine(input: AssistInput) {
+	if (input.questionType === 'matching')
+		return `Pairs (all correct):\n${input.correct.map((pair) => `- ${pair}`).join('\n')}`;
+	if (input.questionType === 'fill_in_the_blank')
+		return `Accepted answer${input.correct.length > 1 ? 's' : ''}: ${input.correct.join(' | ')}`;
+	return `${input.correct.length > 1 ? `Correct answers (all ${input.correct.length} are correct)` : 'Correct answer'}: ${input.correct.join(' | ')}`;
+}
 
 const listOptions = (options: AssistExample['options']) =>
 	options.map((option) => `${option.correct ? '✓' : '-'} ${option.text}`).join('\n');
@@ -59,21 +69,28 @@ export function formatAssistRequest(args: {
 	const typeLabel = {
 		multiple_choice: 'Multiple choice',
 		true_false: 'True/false',
-		fill_in_the_blank: 'Fill in the blank'
+		fill_in_the_blank: 'Fill in the blank',
+		matching: 'Matching'
 	}[input.questionType];
 	const sections = [
 		`Class: ${args.className}\nModule: ${args.moduleTitle}`,
 		`<question type="${typeLabel}">
 Stem: ${input.stem}
-${input.correct.length > 1 ? `Correct answers (all ${input.correct.length} are correct)` : 'Correct answer'}: ${input.correct.join(' | ')}
-${input.wrong.length ? `Curator's wrong options (keep): ${input.wrong.join(' | ')}\n` : ''}New wrong options to write: ${input.distractorCount}
+${answerLine(input)}
+${input.wrong.length ? `${input.questionType === 'matching' ? 'Unpaired answers' : "Curator's wrong options"} (keep): ${input.wrong.join(' | ')}\n` : ''}New wrong options to write: ${input.distractorCount}
 existingRationale: ${input.rationale.trim() ? JSON.stringify(input.rationale.trim()) : '(empty)'}
 </question>`,
 		args.examples.length
 			? `<module_examples note="published questions from this module; match their voice, option style and rationale length, not their topics">\n${args.examples
-					.map(
-						(example, i) =>
-							`Example ${i + 1}\nStem: ${example.stem}\n${listOptions(example.options)}\nRationale: ${example.rationale}`
+					.map((example, i) =>
+						[
+							`Example ${i + 1}`,
+							`Stem: ${example.stem}`,
+							example.options.length ? listOptions(example.options) : '',
+							`Rationale: ${example.rationale}`
+						]
+							.filter(Boolean)
+							.join('\n')
 					)
 					.join('\n\n')}\n</module_examples>`
 			: '',

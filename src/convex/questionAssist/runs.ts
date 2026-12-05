@@ -209,25 +209,32 @@ export const getRunContext = internalQuery({
 			.slice(0, 40);
 
 		// The module's own questions that read most like this one show its voice and option style.
+		// Same-type questions come first; multiple choice fills in when there are none.
 		const examples = moduleQuestions
 			.filter(
 				(question) =>
-					question.type === 'multiple_choice' &&
+					(question.type === run.input.questionType || question.type === 'multiple_choice') &&
 					question.status === 'published' &&
 					getRationalePlainText(question.rationale ?? question.explanation).length > 40
 			)
 			.map((question) => ({
 				question,
-				overlap: topicOverlap(stemWords, topicWords(question.stem))
+				rank:
+					(question.type === run.input.questionType ? 1 : 0) +
+					topicOverlap(stemWords, topicWords(question.stem))
 			}))
-			.sort((a, b) => b.overlap - a.overlap)
+			.sort((a, b) => b.rank - a.rank)
 			.slice(0, 3)
 			.map(({ question }) => ({
 				stem: getRationalePlainText(question.stem),
-				options: question.options.map((option) => ({
-					text: option.text,
-					correct: question.correctAnswers.includes(option.id)
-				})),
+				// Other types store encoded options; their stem and rationale carry the voice.
+				options:
+					question.type === 'multiple_choice'
+						? question.options.map((option) => ({
+								text: option.text,
+								correct: question.correctAnswers.includes(option.id)
+							}))
+						: [],
 				rationale: getRationalePlainText(question.rationale ?? question.explanation).slice(0, 900)
 			}));
 
