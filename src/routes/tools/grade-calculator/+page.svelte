@@ -1,6 +1,11 @@
 <script lang="ts">
 	import CoursePicker from '#lib/grade-calculator/CoursePicker.svelte';
 	import { groupCoursesByTerm } from '#lib/grade-calculator/catalog.js';
+	import {
+		currentGradeNote,
+		clearReplacedQuizTotal,
+		systemicCourseWithSavedQuizTotal
+	} from '#lib/grade-calculator/courseCompatibility.js';
 	import { remainingGradeTargets } from '#lib/grade-calculator/targets.js';
 	import { browser } from '$app/env';
 	import { onMount, tick } from 'svelte';
@@ -79,7 +84,10 @@
 	const flatItems = $derived(
 		expandedEntries.flatMap((group) => group.items.map((item) => ({ entry: group.entry, item })))
 	);
-	const summary = $derived(calculateCourseSummary(selectedCourse, selectedCourseInputs));
+	const scoringCourse = $derived(
+		systemicCourseWithSavedQuizTotal(selectedCourse, selectedCourseInputs)
+	);
+	const summary = $derived(calculateCourseSummary(scoringCourse, selectedCourseInputs));
 	const currentLetter = $derived(summary.currentLetter);
 	const percentDone = $derived(
 		summary.totalItemCount > 0
@@ -115,7 +123,7 @@
 	const currentColor = $derived(letterColor(currentLetter));
 
 	const bandRequirements = $derived(
-		remainingGradeTargets(selectedCourse, selectedCourseInputs, summary)
+		remainingGradeTargets(scoringCourse, selectedCourseInputs, summary)
 	);
 
 	function requirementTone(neededPercent: number) {
@@ -162,9 +170,11 @@
 	function updateInput(itemKey: string, value: string) {
 		if (!selectedCourse) return;
 		const courseInputs = inputsByCourse[selectedCourse._id] ?? {};
+		const nextInputs = { ...courseInputs, [itemKey]: value };
+		clearReplacedQuizTotal(selectedCourse, nextInputs);
 		inputsByCourse = {
 			...inputsByCourse,
-			[selectedCourse._id]: { ...courseInputs, [itemKey]: value }
+			[selectedCourse._id]: nextInputs
 		};
 	}
 
@@ -295,6 +305,7 @@
 			if (value === '') continue;
 			nextInputs[item.key] = value;
 		}
+		clearReplacedQuizTotal(selectedCourse, nextInputs);
 
 		inputsByCourse = {
 			...inputsByCourse,
@@ -315,26 +326,6 @@
 			...inputsByCourse,
 			[selectedCourse._id]: nextInputs
 		};
-	}
-
-	function currentGradeNote(course: CalculatorCourse | null) {
-		if (!course) return '';
-
-		switch (course.code) {
-			case 'OPT.6163':
-			case 'OPT.6173':
-				return 'Current grade counts entered scores up to each category limit. A lower score drops when a higher one replaces it.';
-			case 'OPT.5203':
-				return 'Estimation only, within about 0.10 percentage points.';
-			case 'OPT.5223':
-				return 'Matches the counted Blackboard total from the items included here.';
-			case 'OPT.6023':
-				return 'Matches the current Blackboard total for posted items; future projections use the estimated remaining point values.';
-			case 'OPT.5253':
-				return 'Exact based on the Blackboard-style point entries entered here.';
-			default:
-				return 'Calculated directly from the values entered here.';
-		}
 	}
 </script>
 
@@ -374,6 +365,16 @@
 						{/if}
 					</Card.Content>
 				</Card.Root>
+
+				{#if scoringCourse !== selectedCourse}
+					<p class="text-sm text-foreground/70">
+						Using your saved quiz total ({selectedCourseInputs.quizzes}/50) until you enter all
+						three quiz scores.
+						<button type="button" class="underline" onclick={() => updateInput('quizzes', '')}>
+							Remove saved total
+						</button>
+					</p>
+				{/if}
 
 				<!-- Live summary -->
 				<Card.Root class="py-0">

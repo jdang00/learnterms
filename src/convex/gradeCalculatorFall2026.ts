@@ -114,6 +114,15 @@ function series(
 	};
 }
 
+export const systemicQuizDescription =
+	'400 regular points. Enter each quiz score as shown in Blackboard; together they are worth 50 points. The optional paper adds up to 15 points. Final letter cutoffs are fixed at 358, 318 and 278 points.';
+
+export const systemicQuizEntries = [
+	points('quiz-1', 'Quiz 1', 'quiz', 14),
+	points('quiz-2', 'Quiz 2', 'quiz', 15),
+	points('quiz-3', 'Quiz 3', 'quiz', 21)
+];
+
 export const fallCourses: SeedCourse[] = [
 	{
 		...term,
@@ -186,12 +195,11 @@ export const fallCourses: SeedCourse[] = [
 		name: 'Systemic Disease',
 		sourceDocument: 'Systemic Disease Syllabus Fall 2026.docx — p. 4',
 		rulesetSlug: systemic.slug,
-		description:
-			'400 regular points. The three scheduled quizzes share 50 points in the syllabus. Enter the combined quiz score when the category is complete. The optional paper adds up to 15 points. Final letter cutoffs are fixed at 358, 318 and 278 points.',
+		description: systemicQuizDescription,
 		entries: [
 			series('tests', 'Test', 'exam', 100, 2),
 			points('final', 'Cumulative final exam', 'exam', 150),
-			points('quizzes', 'Combined quiz points', 'quiz', 50),
+			...systemicQuizEntries,
 			{
 				...points('bonus-paper', 'Optional bonus paper', 'assignment', 15),
 				contributionType: 'bonus',

@@ -5,7 +5,12 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { initialCourses, initialRulesets } from './gradeCalculatorCatalog';
 import type { SeedCourse, SeedRuleset } from './gradeCalculatorTypes';
-import { fallCourses, fallRulesets } from './gradeCalculatorFall2026';
+import {
+	fallCourses,
+	fallRulesets,
+	systemicQuizDescription,
+	systemicQuizEntries
+} from './gradeCalculatorFall2026';
 import { gradeEntryRules } from './gradeCalculatorTypes';
 
 const rulesetStatusValidator = v.union(
@@ -162,20 +167,30 @@ function getTrackedItemCount(entry: {
 }
 
 function summarizeCourse(course: CourseDoc, ruleset: RulesetDoc | null) {
+	// Normalize the old Systemic catalog row without reseeding other courses.
+	const legacySystemicQuizzes =
+		course.code === 'OPT.6182' &&
+		course.termLabel === 'Fall 2026' &&
+		course.entries.some((entry) => entry.id === 'quizzes' && entry.pointsPossible === 50);
+	const entries = legacySystemicQuizzes
+		? course.entries.flatMap((entry) =>
+				entry.id === 'quizzes' ? normalizeEntries(systemicQuizEntries) : [entry]
+			)
+		: course.entries;
 	return {
 		_id: course._id,
 		name: course.name,
 		slug: course.slug,
 		code: course.code ?? null,
-		description: course.description ?? null,
+		description: legacySystemicQuizzes ? systemicQuizDescription : (course.description ?? null),
 		institution: course.institution ?? null,
 		sourceDocument: course.sourceDocument ?? null,
 		status: course.status,
 		termLabel: course.termLabel ?? null,
 		instructor: course.instructor ?? null,
-		entryCount: course.entryCount,
-		trackedItemCount: course.entries.reduce((sum, entry) => sum + getTrackedItemCount(entry), 0),
-		entries: course.entries,
+		entryCount: entries.length,
+		trackedItemCount: entries.reduce((sum, entry) => sum + getTrackedItemCount(entry), 0),
+		entries,
 		ruleset: ruleset
 			? {
 					_id: ruleset._id,

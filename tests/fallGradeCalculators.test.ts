@@ -6,6 +6,7 @@ import {
 	toggleExemptValue,
 	type CalculatorCourse
 } from '../src/lib/grade-calculator/runtime';
+import { systemicCourseWithSavedQuizTotal } from '../src/lib/grade-calculator/courseCompatibility';
 import { remainingGradeTargets } from '../src/lib/grade-calculator/targets';
 import { groupCoursesByTerm } from '../src/lib/grade-calculator/catalog';
 
@@ -159,6 +160,31 @@ describe('Fall 2026 syllabus calculators', () => {
 			expect(toggleExemptValue(toggleExemptValue('1.5'))).toBe('1.5');
 			expect(toggleExemptValue(exempt)).toBe('');
 		});
+	});
+	test('Systemic uses Blackboard quiz fields and retains older saved totals until all three are entered', () => {
+		const course = catalogCourse('OPT.6182');
+		const quizItems = expandCourseEntries(course)
+			.filter(({ entry }) => entry.category === 'quiz')
+			.flatMap(({ items }) => items.map(({ label, pointsPossible }) => [label, pointsPossible]));
+		expect(quizItems).toEqual([
+			['Quiz 1', 14],
+			['Quiz 2', 15],
+			['Quiz 3', 21]
+		]);
+		const oldInputs = { 'tests::1': '84', 'tests::2': '95', quizzes: '46' };
+		const oneQuiz = { ...oldInputs, 'quiz-1': '15' };
+		const allQuizzes = { ...oneQuiz, 'quiz-2': '12', 'quiz-3': '19' };
+		for (const inputs of [oldInputs, oneQuiz, allQuizzes]) {
+			const scoringCourse = systemicCourseWithSavedQuizTotal(course, inputs);
+			const summary = calculateCourseSummary(scoringCourse, inputs);
+			expect(summary).toMatchObject({
+				earnedPoints: 225,
+				enteredPossible: 250,
+				totalKnownPossible: 400
+			});
+			expect(remainingGradeTargets(scoringCourse, inputs, summary)[0].neededPercent).toBe(88.7);
+		}
+		expect(systemicCourseWithSavedQuizTotal(course, allQuizzes)).toBe(course);
 	});
 	test('Systemic Disease awards the letter at the fixed point boundary and caps the bonus', () => {
 		const course = catalogCourse('OPT.6182');
