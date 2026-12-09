@@ -98,7 +98,8 @@
 				content: form.questionStem,
 				editorProps: {
 					attributes: {
-						class: 'prose prose-sm max-w-none focus:outline-hidden min-h-[3rem] p-3 tiptap-content'
+						class:
+							'prose prose-sm dark:prose-invert max-w-none focus:outline-hidden min-h-[3rem] p-3 tiptap-content'
 					},
 					handlePaste: (_view, event) => handleStemPaste(event)
 				}
@@ -110,7 +111,7 @@
 				editorProps: {
 					attributes: {
 						class:
-							'prose prose-sm max-w-none focus:outline-hidden min-h-[3rem] p-3 tiptap-content text-sm'
+							'prose prose-sm dark:prose-invert max-w-none focus:outline-hidden min-h-[3rem] p-3 tiptap-content text-sm'
 					}
 				}
 			});

@@ -162,7 +162,8 @@
 				editable: !disabled,
 				editorProps: {
 					attributes: {
-						class: 'prose prose-sm max-w-none focus:outline-hidden min-h-[5rem] p-3 tiptap-content',
+						class:
+							'prose prose-sm dark:prose-invert max-w-none focus:outline-hidden min-h-[5rem] p-3 tiptap-content',
 						'aria-label': label,
 						role: 'textbox',
 						'aria-multiline': 'true'
