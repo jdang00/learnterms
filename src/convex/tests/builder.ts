@@ -12,7 +12,11 @@ import {
 	getClassPublishedModules,
 	getEligibleQuestionsForAttempt,
 	getModuleTagsForClass,
-	nowTs
+	getProgressByQuestionId,
+	getTypedQuestionsForAttempt,
+	matchesSourceFilter,
+	nowTs,
+	type SourceFilter
 } from './shared';
 
 export const getClassQuizBuilderData = authQuery({
@@ -27,6 +31,14 @@ export const getClassQuizBuilderData = authQuery({
 			modules.map((m) => m._id)
 		);
 		const questionCountByModuleId = new Map(modules.map((m) => [m._id, publishedQuestionCount(m)]));
+		const moduleStats = await Promise.all(
+			modules.map((m) =>
+				ctx.db
+					.query('userModuleStats')
+					.withIndex('by_user_module', (q) => q.eq('userId', user._id).eq('moduleId', m._id))
+					.unique()
+			)
+		);
 
 		const tagCollectionsWithCounts = tagCollections.map((tag) => ({
 			...tag,
@@ -43,14 +55,18 @@ export const getClassQuizBuilderData = authQuery({
 				code: classDoc.code,
 				description: classDoc.description
 			},
-			modules: modules.map((m: Doc<'module'>) => ({
+			modules: modules.map((m: Doc<'module'>, index) => ({
 				_id: m._id,
 				title: m.title,
 				emoji: m.emoji,
 				order: m.order,
 				description: m.description,
 				questionCount: publishedQuestionCount(m),
-				tags: tagsByModuleId.get(m._id) ?? []
+				tags: tagsByModuleId.get(m._id) ?? [],
+				progress: {
+					interacted: moduleStats[index]?.questionsInteracted ?? 0,
+					flagged: moduleStats[index]?.questionsFlagged ?? 0
+				}
 			})),
 			tagCollections: tagCollectionsWithCounts,
 			limits: {
@@ -71,13 +87,26 @@ export const getEligibleQuestionPoolSummary = authQuery({
 		const user = ctx.user;
 		await requireClassAccess(ctx, user, args.classId);
 
-		const { questions, modulesById } = await getEligibleQuestionsForAttempt(ctx, {
-			userId: user._id,
-			classId: args.classId,
-			moduleIds: args.moduleIds,
-			sourceFilter: args.sourceFilter,
-			questionTypes: args.questionTypes
-		});
+		const [{ questions: typed, modulesById }, progressByQuestionId] = await Promise.all([
+			getTypedQuestionsForAttempt(ctx, {
+				classId: args.classId,
+				moduleIds: args.moduleIds,
+				questionTypes: args.questionTypes
+			}),
+			getProgressByQuestionId(ctx, user._id, args.classId)
+		]);
+
+		// Counts for every source let the picker show what each choice would leave.
+		const bySource: Record<SourceFilter, number> = { all: 0, flagged: 0, incomplete: 0 };
+		const questions: Doc<'question'>[] = [];
+		for (const question of typed) {
+			for (const source of ['all', 'flagged', 'incomplete'] as const) {
+				if (matchesSourceFilter(question, progressByQuestionId, source)) bySource[source] += 1;
+			}
+			if (matchesSourceFilter(question, progressByQuestionId, args.sourceFilter)) {
+				questions.push(question);
+			}
+		}
 
 		const byModule = new Map<
 			Id<'module'>,
@@ -102,6 +131,7 @@ export const getEligibleQuestionPoolSummary = authQuery({
 
 		return {
 			totalEligible: questions.length,
+			bySource,
 			byModule: Array.from(byModule.values()).sort((a, b) =>
 				a.moduleTitle.localeCompare(b.moduleTitle)
 			),
