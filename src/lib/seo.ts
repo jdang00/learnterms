@@ -116,6 +116,11 @@ const routeMetadata: Record<string, readonly [string, string]> = {
 		'Inspect Question Studio processing and generation diagnostics.'
 	],
 	'/admin/[classId]': ['Manage Class', 'Manage class modules and study content.'],
+	'/admin/[classId]/print': ['Print', 'Print tests, answer keys and study guides.'],
+	'/admin/[classId]/print/[documentId]': [
+		'Print Studio',
+		'Lay out and print a test, answer key or study guide.'
+	],
 	'/admin/[classId]/module/[moduleId]': [
 		'Manage Module',
 		'Edit module questions and course content.'

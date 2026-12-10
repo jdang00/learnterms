@@ -12,12 +12,17 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import Download from '@lucide/svelte/icons/download';
+	import Printer from '@lucide/svelte/icons/printer';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { getErrorText } from '#lib/utils/errorHandling.js';
 	import { exportModuleQuestions, type ExportableQuestion } from '#lib/utils/questionExport.js';
 	import EditModuleModal from '#lib/admin/catalog/EditModuleModal.svelte';
 	import AddModuleModal from '#lib/admin/catalog/AddModuleModal.svelte';
 	import DeleteConfirmationModal from '#lib/admin/DeleteConfirmationModal.svelte';
-	import ExportModuleModal from '#lib/admin/catalog/ExportModuleModal.svelte';
+	import ExportModuleModal, {
+		type ExportFormat
+	} from '#lib/admin/catalog/ExportModuleModal.svelte';
 	import TagManager from '#lib/admin/catalog/TagManager.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -220,8 +225,26 @@
 	// Export functions
 	let isExporting = $state(false);
 
-	async function handleExport(format: 'txt' | 'json' | 'csv') {
+	async function handleExport(format: ExportFormat) {
 		if (isExporting || !exportModuleItem) return;
+
+		if (format === 'pdf') {
+			isExporting = true;
+			try {
+				const documentId = await client.mutation(api.print.documents.create, {
+					classId,
+					moduleIds: [exportModuleItem._id],
+					title: exportModuleItem.title
+				});
+				closeExportModal();
+				await goto(resolve('/admin/[classId]/print/[documentId]', { classId, documentId }));
+			} catch (error) {
+				alert(getErrorText(error));
+			} finally {
+				isExporting = false;
+			}
+			return;
+		}
 
 		// Check Pro status before allowing export
 		if (!isPro) {
@@ -289,6 +312,14 @@
 			{/if}
 
 			<div class="flex items-center gap-2 self-start sm:self-auto">
+				<Button
+					href={resolve('/admin/[classId]/print', { classId })}
+					variant="ghost"
+					tone="neutral"
+				>
+					<Printer size={16} />
+					<span class="hidden sm:inline">Print</span>
+				</Button>
 				{#if admin}
 					<Button
 						variant={reorderMode ? 'solid' : 'ghost'}

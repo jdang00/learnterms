@@ -488,6 +488,78 @@ test('module activity is staff-only and scoped to the cohort', async () => {
 	).rejects.toThrow();
 });
 
+test('print documents are staff-only, cohort-scoped and cannot pull in foreign questions', async () => {
+	const { t, student, outside, curator, ids } = await setup();
+	const create = (caller: typeof curator) =>
+		caller.mutation(api.print.documents.create, {
+			classId: ids.classId,
+			moduleIds: [ids.moduleId],
+			title: 'Midterm'
+		});
+	for (const caller of [t, student, outside]) await expect(create(caller)).rejects.toThrow();
+	const documentId = await create(curator);
+
+	const reads = [
+		(caller: typeof curator) => caller.query(api.print.documents.list, { classId: ids.classId }),
+		(caller: typeof curator) => caller.query(api.print.documents.get, { documentId })
+	];
+	for (const read of reads) {
+		for (const caller of [t, student, outside]) await expect(read(caller)).rejects.toThrow();
+		await expect(read(curator)).resolves.toBeDefined();
+	}
+	for (const caller of [t, student, outside]) {
+		await expect(
+			caller.mutation(api.print.documents.update, { documentId, title: 'Injected' })
+		).rejects.toThrow();
+		await expect(caller.mutation(api.print.documents.remove, { documentId })).rejects.toThrow();
+	}
+
+	const foreignQuestionId = await t.run(async (ctx) => {
+		const moduleId = await ctx.db.insert('module', {
+			title: 'Foreign',
+			description: '',
+			order: 0,
+			classId: ids.otherClassId,
+			cohortId: ids.otherCohortId,
+			status: 'published',
+			metadata: {},
+			updatedAt: 1
+		});
+		return await ctx.db.insert('question', {
+			moduleId,
+			stem: 'Secret',
+			type: 'multiple_choice',
+			options: [{ id: 'a', text: 'A' }],
+			correctAnswers: ['a'],
+			aiGenerated: false,
+			status: 'published',
+			order: 0,
+			metadata: {},
+			updatedAt: 1
+		});
+	});
+	await expect(
+		curator.mutation(api.print.documents.update, {
+			documentId,
+			questionIds: [ids.questionId, foreignQuestionId]
+		})
+	).rejects.toThrow('Questions can only be reordered or removed');
+	await expect(
+		curator.mutation(api.print.documents.create, {
+			classId: ids.classId,
+			moduleIds: [
+				ids.moduleId,
+				await t.run(async (ctx) => (await ctx.db.get(foreignQuestionId))!.moduleId)
+			],
+			title: 'Mixed'
+		})
+	).rejects.toThrow('Module not found');
+
+	const printed = await curator.query(api.print.documents.get, { documentId });
+	expect(printed.questions.map((question) => question._id)).toEqual([ids.questionId]);
+	await curator.mutation(api.print.documents.remove, { documentId });
+});
+
 test('AI assist runs are curator-only, cohort-scoped and visible only to the curator who started them', async () => {
 	const { t, student, outside, curator, admin, ids } = await setup();
 	const start = (caller: typeof curator) =>

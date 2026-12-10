@@ -1,6 +1,7 @@
 import type { Id } from './_generated/dataModel';
 import type { QueryCtx, MutationCtx } from './_generated/server';
 import { requireCurrentUser } from './access';
+import { r2 } from './r2Documents';
 
 type ReadCtx = QueryCtx | MutationCtx;
 
@@ -43,4 +44,28 @@ export async function requireOwnedUpload(ctx: ReadCtx, uploadId: Id<'questionMed
 		throw new Error('Image upload access denied');
 	}
 	return upload;
+}
+
+/** Live media for a question in display order, with R2 links signed for an hour. */
+export async function listQuestionMedia(
+	ctx: ReadCtx,
+	questionId: Id<'question'>,
+	cohortId: Id<'cohort'>
+) {
+	const media = await ctx.db
+		.query('questionMedia')
+		.withIndex('by_questionId_deletedAt', (q) =>
+			q.eq('questionId', questionId).eq('deletedAt', undefined)
+		)
+		.take(1000);
+	return await Promise.all(
+		media
+			.sort((a, b) => a.order - b.order)
+			.map(async (item) => {
+				if (item.metadata.storageProvider !== 'r2') return item;
+				if (!item.metadata.r2Key || item.metadata.cohortId !== cohortId)
+					throw new Error('Image storage scope mismatch');
+				return { ...item, url: await r2.getUrl(item.metadata.r2Key, { expiresIn: 60 * 60 }) };
+			})
+	);
 }

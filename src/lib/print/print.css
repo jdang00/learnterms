@@ -1,0 +1,534 @@
+/* Printed tests, keys and study guides. Sheets are laid out at real paper size in CSS pixels and
+ * printed one sheet per page, so the preview and the PDF match exactly. */
+
+@page letter {
+	size: letter;
+	margin: 0;
+}
+
+@page a4 {
+	size: A4;
+	margin: 0;
+}
+
+.paper {
+	/* Ink on paper: neutral grays, with color kept to answers. */
+	--paper-ink: #151515;
+	--paper-ink-2: #474747;
+	--paper-ink-3: #8c8c8c;
+	--paper-rule: #d4d4d4;
+	--paper-tint: #f3f3f3;
+	/* One accent, for answers only: the app's success green. */
+	--paper-key: var(--success-ink);
+	--paper-key-tint: color-mix(in srgb, var(--success-ink) 7%, white);
+
+	color: var(--paper-ink);
+	font-family: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+	font-size: var(--paper-text, 10.5pt);
+	line-height: 1.45;
+	font-feature-settings: 'cv11', 'ss01';
+	text-rendering: optimizeLegibility;
+	-webkit-font-smoothing: antialiased;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+}
+
+.paper-sheet {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: white;
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.08),
+		0 8px 24px -6px rgb(0 0 0 / 0.18);
+}
+
+.paper-sheet[data-paper='letter'] {
+	page: letter;
+}
+
+.paper-sheet[data-paper='a4'] {
+	page: a4;
+}
+
+.paper-columns {
+	display: grid;
+	align-items: start;
+	flex: 1;
+	min-height: 0;
+}
+
+.paper-footer {
+	position: absolute;
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 1rem;
+	font-size: 7.5pt;
+	letter-spacing: 0.01em;
+	color: var(--paper-ink-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.paper-key-label {
+	color: var(--paper-key);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+/* Every block is its own formatting context so inner margins never leak out of the measurement. */
+.paper-block {
+	display: flow-root;
+}
+
+.paper-block[data-last] {
+	padding-bottom: 1.35em;
+}
+
+.paper-q {
+	display: grid;
+	grid-template-columns: 2.1em minmax(0, 1fr);
+	column-gap: 0.15em;
+}
+
+.paper-q > :not(.paper-num) {
+	grid-column: 2;
+}
+
+.paper-num {
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Brand face for headings, labels and question numbers; questions and answers stay in Inter. */
+.paper-title,
+.paper-subtitle,
+.paper-stamp,
+.paper-label,
+.paper-key-label,
+.paper-q > .paper-num,
+.paper-sheet-row > .paper-num {
+	font-family: var(--font-brand);
+}
+
+.paper-points {
+	float: right;
+	margin-left: 0.75em;
+	font-size: 0.82em;
+	color: var(--paper-ink-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.paper-rich {
+	overflow-wrap: anywhere;
+}
+
+.paper-rich > * + *,
+.paper-rich li + li {
+	margin-top: 0.4em;
+}
+
+.paper-rich ul,
+.paper-rich ol {
+	margin-left: 1.2em;
+}
+
+.paper-rich ul {
+	list-style: disc;
+}
+
+.paper-rich ol {
+	list-style: decimal;
+}
+
+.paper-rich strong,
+.paper-rich b {
+	font-weight: 650;
+}
+
+.paper-rich table {
+	border-collapse: collapse;
+	margin: 0.4em 0;
+	font-size: 0.92em;
+}
+
+.paper-rich th,
+.paper-rich td {
+	border: 0.75px solid var(--paper-rule);
+	padding: 0.2em 0.5em;
+	text-align: left;
+}
+
+.paper-rich img {
+	max-height: 2.6in;
+	max-width: 100%;
+}
+
+.paper-rich code {
+	font-family: var(--font-mono);
+	font-size: 0.9em;
+}
+
+.paper-hint {
+	margin-top: 0.25em;
+	font-size: 0.86em;
+	font-style: italic;
+	color: var(--paper-ink-2);
+}
+
+.paper-choices {
+	display: grid;
+	gap: 0.32em 1.5em;
+	margin-top: 0.55em;
+}
+
+.paper-choices[data-layout='grid'] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.paper-choices[data-layout='row'] {
+	grid-template-columns: repeat(auto-fill, minmax(7em, max-content));
+}
+
+.paper-choice {
+	display: grid;
+	grid-template-columns: 1.5em minmax(0, 1fr);
+	column-gap: 0.3em;
+	align-items: start;
+	break-inside: avoid;
+}
+
+.paper-letter {
+	font-weight: 600;
+	color: var(--paper-ink-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.paper-choice-text {
+	display: flex;
+	align-items: baseline;
+	gap: 0.35em;
+}
+
+.paper-choice-text > .paper-rich {
+	min-width: 0;
+}
+
+.paper-check {
+	flex-shrink: 0;
+	width: 1em;
+	height: 1em;
+	stroke-width: 2.75;
+	color: var(--paper-key);
+	translate: 0 0.15em;
+}
+
+.paper-choice[data-correct] .paper-letter,
+.paper-choice[data-correct] .paper-choice-text {
+	color: var(--paper-key);
+	font-weight: 650;
+}
+
+.paper-choice[data-dim] .paper-choice-text {
+	color: var(--paper-ink-2);
+}
+
+.paper-blank {
+	display: inline-block;
+	min-width: 2.2em;
+	border-bottom: 0.9px solid var(--paper-ink);
+	text-align: center;
+	line-height: 1.25;
+}
+
+.paper-blank[data-filled] {
+	color: var(--paper-key);
+	font-weight: 700;
+	border-color: var(--paper-key);
+}
+
+.paper-fill {
+	display: flex;
+	align-items: baseline;
+	gap: 0.6em;
+	margin-top: 0.7em;
+}
+
+.paper-fill .paper-blank {
+	flex: 1;
+	max-width: 22em;
+	text-align: left;
+	padding: 0 0.3em;
+	min-height: 1.35em;
+}
+
+.paper-label {
+	font-size: 0.74em;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--paper-ink-3);
+}
+
+.paper-matching {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+	align-items: start;
+	gap: 0.3em 1.75em;
+	margin-top: 0.6em;
+}
+
+.paper-matching[data-stacked] {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.paper-matching ol {
+	display: grid;
+	align-content: start;
+	gap: 0.42em;
+}
+
+.paper-match-row {
+	display: grid;
+	grid-template-columns: 2.4em 1.75em minmax(0, 1fr);
+	column-gap: 0.35em;
+	align-items: baseline;
+}
+
+.paper-match-answer {
+	display: grid;
+	grid-template-columns: 1.5em minmax(0, 1fr);
+	column-gap: 0.35em;
+	align-items: baseline;
+}
+
+.paper-lines {
+	margin-top: 0.4em;
+}
+
+.paper-lines > div {
+	height: 2.05em;
+	border-bottom: 0.75px solid var(--paper-rule);
+}
+
+.paper-media {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.6in), 1fr));
+	gap: 0.6em;
+	margin-top: 0.6em;
+}
+
+.paper-media figure {
+	display: grid;
+	justify-items: center;
+	gap: 0.25em;
+}
+
+.paper-media img {
+	max-height: 2.8in;
+	max-width: 100%;
+	object-fit: contain;
+	border-radius: 3px;
+}
+
+.paper-media figcaption {
+	font-size: 0.8em;
+	color: var(--paper-ink-2);
+	text-align: center;
+}
+
+.paper-findings {
+	margin-top: 0.6em;
+	font-size: 0.92em;
+	/* Exam findings boxes keep their layout but drop the app's color and depth. */
+	--primary: var(--paper-ink-2);
+	--primary-ink: var(--paper-ink-2);
+	--secondary: var(--paper-ink-2);
+	--secondary-ink: var(--paper-ink-2);
+	--accent: var(--paper-ink-2);
+	--accent-ink: var(--paper-ink-2);
+	--info: var(--paper-ink-2);
+	--info-ink: var(--paper-ink-2);
+	--success: var(--paper-ink-2);
+	--success-ink: var(--paper-ink-2);
+	--error: var(--paper-ink-2);
+	--error-ink: var(--paper-ink-2);
+	--border: var(--paper-rule);
+	--muted: var(--paper-tint);
+	--foreground: var(--paper-ink);
+	font-family: inherit;
+	font-variant-numeric: tabular-nums;
+}
+
+.paper-findings * {
+	box-shadow: none !important;
+}
+
+.paper-findings .font-mono {
+	font-family: inherit;
+}
+
+.paper-rationale {
+	margin-top: 0.6em;
+	padding: 0.5em 0.75em;
+	border-left: 2px solid var(--paper-key);
+	background: var(--paper-key-tint);
+	border-radius: 0 4px 4px 0;
+	font-size: 0.92em;
+	color: var(--paper-ink-2);
+}
+
+.paper-rationale .paper-label {
+	color: var(--paper-key);
+	margin-bottom: 0.15em;
+}
+
+.paper-title {
+	font-size: 2em;
+	font-weight: 700;
+	line-height: 1.08;
+	letter-spacing: -0.03em;
+}
+
+.paper-subtitle {
+	font-size: 0.82em;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--paper-ink-2);
+}
+
+.paper-stamp {
+	flex-shrink: 0;
+	border: 1.5px solid var(--paper-key);
+	border-radius: 5px;
+	padding: 0.28em 0.65em;
+	color: var(--paper-key);
+	font-size: 0.82em;
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.paper-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6em 1.6em;
+	margin-top: 1em;
+}
+
+.paper-field {
+	display: flex;
+	min-width: 0;
+	align-items: baseline;
+	gap: 0.5em;
+	font-size: 0.9em;
+	color: var(--paper-ink-2);
+}
+
+.paper-field > span:last-child {
+	display: inline-block;
+	border-bottom: 0.9px solid var(--paper-ink);
+	width: var(--w, 10em);
+	height: 1.2em;
+	text-align: right;
+	color: var(--paper-ink);
+	font-variant-numeric: tabular-nums;
+}
+
+.paper-instructions {
+	margin-top: 1em;
+	padding: 0.6em 0.85em;
+	background: var(--paper-tint);
+	border-radius: 5px;
+	font-size: 0.92em;
+	white-space: pre-line;
+}
+
+.paper-keylist {
+	columns: 8.5em;
+	column-gap: 1.75em;
+	margin-top: 0.45em;
+	padding-top: 0.45em;
+	border-top: 0.75px solid var(--paper-rule);
+	font-variant-numeric: tabular-nums;
+}
+
+.paper-keylist > div {
+	display: grid;
+	grid-template-columns: 1.9em minmax(0, 1fr);
+	column-gap: 0.55em;
+	padding: 0.1em 0;
+	break-inside: avoid;
+}
+
+.paper-keylist > div > span:first-child {
+	color: var(--paper-ink-3);
+	text-align: right;
+}
+
+.paper-keylist > div > span:last-child {
+	color: var(--paper-key);
+	font-weight: 650;
+	overflow-wrap: anywhere;
+}
+
+.paper-sheet-row {
+	display: grid;
+	grid-template-columns: 2em minmax(0, 1fr);
+	align-items: end;
+	height: 2.1em;
+}
+
+.paper-sheet-row .paper-blank {
+	width: 85%;
+	height: 1.3em;
+}
+
+@media print {
+	html,
+	body {
+		background: white !important;
+	}
+
+	/* Only the sheets print; every ancestor collapses to a plain block around them. */
+	body *:not(:has([data-print-output])):not([data-print-output]):not([data-print-output] *) {
+		display: none !important;
+	}
+
+	body *:has([data-print-output]) {
+		display: block !important;
+		position: static !important;
+		inset: auto !important;
+		width: auto !important;
+		height: auto !important;
+		min-height: 0 !important;
+		max-width: none !important;
+		max-height: none !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		border: 0 !important;
+		background: none !important;
+		box-shadow: none !important;
+		overflow: visible !important;
+		transform: none !important;
+	}
+
+	[data-print-output] {
+		display: block !important;
+		transform: none !important;
+		padding: 0 !important;
+	}
+
+	[data-print-output] .paper-sheet {
+		margin: 0 !important;
+		box-shadow: none;
+		break-after: page;
+	}
+
+	[data-print-output] .paper-sheet:last-child {
+		break-after: auto;
+	}
+}

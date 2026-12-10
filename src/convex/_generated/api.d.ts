@@ -47,6 +47,8 @@ import type * as moduleStats from "../moduleStats.js";
 import type * as ogRateLimit from "../ogRateLimit.js";
 import type * as pdfExtraction from "../pdfExtraction.js";
 import type * as polar from "../polar.js";
+import type * as print_documents from "../print/documents.js";
+import type * as print_validators from "../print/validators.js";
 import type * as progress from "../progress.js";
 import type * as publicQueries from "../publicQueries.js";
 import type * as questionAssist_agent from "../questionAssist/agent.js";
@@ -182,6 +184,8 @@ declare const fullApi: ApiFromModules<{
   ogRateLimit: typeof ogRateLimit;
   pdfExtraction: typeof pdfExtraction;
   polar: typeof polar;
+  "print/documents": typeof print_documents;
+  "print/validators": typeof print_validators;
   progress: typeof progress;
   publicQueries: typeof publicQueries;
   "questionAssist/agent": typeof questionAssist_agent;
