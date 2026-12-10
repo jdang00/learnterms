@@ -46,11 +46,18 @@
 		coverage: 'full',
 		quotes: ['indicating intact choroidal circulation'],
 		unverifiedQuotes: [],
-		source: {
-			sourceDocumentId: 'kd7e1z0a44m8d47y6srcsa6bxn8eremg' as Id<'contentLib'>,
-			sourceTitle: 'Lecture 7 Arteriolar Diseases',
-			sourcePageNumbers: [52, 53]
-		}
+		sources: [
+			{
+				sourceDocumentId: 'kd7e1z0a44m8d47y6srcsa6bxn8eremg' as Id<'contentLib'>,
+				sourceTitle: 'Lecture 7 Arteriolar Diseases',
+				sourcePageNumbers: [52, 53]
+			},
+			{
+				sourceDocumentId: 'kd7e1z0a44m8d47y6srcsa6bxn8erem2' as Id<'contentLib'>,
+				sourceTitle: 'Fundus Photography Atlas',
+				sourcePageNumbers: [8]
+			}
+		]
 	};
 	const write = (label: string, status: 'active' | 'done') =>
 		({ id: 'write', kind: 'write', label, status }) satisfies AssistRunView['steps'][number];
@@ -123,7 +130,9 @@
 				distractors: ['Timolol', 'Brimonidine', 'Dorzolamide', 'Latanoprost', 'Netarsudil'],
 				rationaleMode: 'append',
 				quotes: [],
-				source: { ...result.source!, sourceTitle: 'Glaucoma Pharmacology', sourcePageNumbers: [14] }
+				sources: [
+					{ ...result.sources![0], sourceTitle: 'Glaucoma Pharmacology', sourcePageNumbers: [14] }
+				]
 			},
 			steps: [search, write('Wrote 5 options and the rationale', 'done')]
 		},
@@ -136,7 +145,7 @@
 			hadRationale: true,
 			result: {
 				...result,
-				source: undefined,
+				sources: undefined,
 				coverage: 'none',
 				quotes: ['pale retina with a cherry red fovea'],
 				unverifiedQuotes: ['pale retina with a cherry red fovea']

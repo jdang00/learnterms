@@ -161,6 +161,10 @@ export const manualQuestionSource = v.object({
 	sourceTitle: v.string()
 });
 
+const snapshotSource = manualQuestionSource
+	.partial()
+	.extend({ sourceCitations: v.optional(v.array(questionStudioSourceCitation)) });
+
 export default defineSchema({
 	users: defineTable({
 		updatedAt: v.number(),
@@ -332,6 +336,8 @@ export default defineSchema({
 		examFindings: v.optional(examFindingsValidator),
 		examFindingsStyle: v.optional(examFindingsStyleValidator),
 		metadata: v.object({
+			// Curator-chosen documents; even an empty list replaces the AI citation. Read via citedSources.
+			sources: v.optional(v.array(manualQuestionSource)),
 			source: v.optional(manualQuestionSource),
 			generation: v.optional(
 				v.object({
@@ -756,14 +762,8 @@ export default defineSchema({
 			examFindingsStyle: v.optional(examFindingsStyleValidator),
 			// DEPRECATED: retained temporarily for legacy attempt snapshots
 			explanation: v.optional(v.string()),
-			source: v.optional(
-				v.object({
-					sourceDocumentId: v.optional(v.id('contentLib')),
-					sourcePageNumbers: v.optional(v.array(v.number())),
-					sourceCitations: v.optional(v.array(questionStudioSourceCitation)),
-					sourceTitle: v.optional(v.string())
-				})
-			),
+			sources: v.optional(v.array(snapshotSource)),
+			source: v.optional(snapshotSource),
 			questionUpdatedAt: v.number()
 		}),
 		response: v.object({

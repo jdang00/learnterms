@@ -38,8 +38,14 @@ const submitInput = z.object({
 	distractors: z.array(z.string()),
 	rationaleMode: z.enum(['append', 'replace', 'keep']),
 	rationale: z.string(),
-	sourceDocument: z.string().nullable().describe('Document ID, such as D1, or null.'),
-	sourcePages: z.array(z.number().int()),
+	sources: z
+		.array(
+			z.object({
+				document: z.string().describe('Document ID, such as D1.'),
+				pages: z.array(z.number().int()).describe('One to four supporting pages.')
+			})
+		)
+		.describe('Supporting documents, strongest first; up to three. Empty when nothing fits.'),
 	coverage: z.enum(['full', 'partial', 'none'])
 });
 type Submission = z.infer<typeof submitInput>;
@@ -62,12 +68,14 @@ const READ_TOOL = tool(
 );
 const SUBMIT_TOOL = tool(
 	'submit_draft',
-	'Submit the new wrong options, the rationale and the source. Quotes and wording are checked; a rejected draft comes back once with reasons.',
+	'Submit the new wrong options, the rationale and the sources. Quotes and wording are checked; a rejected draft comes back once with reasons.',
 	submitInput,
 	true
 );
 
 const MAX_SEARCHES = 3;
+const MAX_SOURCES = 3;
+const MAX_SOURCE_PAGES = 4;
 const MAX_READS = 2;
 const MAX_HIT_CHARS = 1400;
 
@@ -113,8 +121,8 @@ export type AssistLoopOptions = {
 };
 
 export type AssistOutcome = {
-	result: Omit<AssistResult, 'source'> & {
-		source?: { alias: string; pageNumbers: number[] };
+	result: Omit<AssistResult, 'source' | 'sources'> & {
+		sources?: Array<{ alias: string; pageNumbers: number[] }>;
 	};
 	turns: AgentTurnResult[];
 };
@@ -179,13 +187,21 @@ export async function runAssistLoop(options: AssistLoopOptions): Promise<AssistO
 					.join('; ')}. Copy the exact wording from one line, or drop the quote marks.`
 			);
 
-		const alias = submission.sourceDocument?.trim().toUpperCase() ?? null;
-		const known = alias ? seenPages.get(alias) : undefined;
-		const pages = known ? submission.sourcePages.filter((page) => known.has(page)).slice(0, 4) : [];
-		const fallbackPages = alias
-			? hitOrder.filter((hit) => hit.alias === alias).map((hit) => hit.page)
-			: [];
-		const sourcePages = pages.length ? pages : [...new Set(fallbackPages)].slice(0, 2);
+		// Pages must be ones the agent saw; otherwise fall back to that document's search hits.
+		const sources: Array<{ alias: string; pageNumbers: number[] }> = [];
+		for (const entry of submission.sources) {
+			const alias = entry.document.trim().toUpperCase();
+			if (sources.length >= MAX_SOURCES || sources.some((source) => source.alias === alias))
+				continue;
+			if (!options.documents.some((doc) => doc.alias === alias)) continue;
+			const known = seenPages.get(alias);
+			const pages = known ? entry.pages.filter((page) => known.has(page)) : [];
+			const fallback = hitOrder.filter((hit) => hit.alias === alias).map((hit) => hit.page);
+			const chosen = [...new Set(pages.length ? pages : fallback.slice(0, 2))]
+				.slice(0, MAX_SOURCE_PAGES)
+				.sort((a, b) => a - b);
+			if (chosen.length) sources.push({ alias, pageNumbers: chosen });
+		}
 		return {
 			issues,
 			notes,
@@ -196,9 +212,7 @@ export async function runAssistLoop(options: AssistLoopOptions): Promise<AssistO
 				coverage: submission.coverage,
 				quotes: extractQuotes(rationale),
 				unverifiedQuotes: badQuotes,
-				...(alias && options.documents.some((doc) => doc.alias === alias) && sourcePages.length
-					? { source: { alias, pageNumbers: [...sourcePages].sort((a, b) => a - b) } }
-					: {})
+				...(sources.length ? { sources } : {})
 			}
 		};
 	};

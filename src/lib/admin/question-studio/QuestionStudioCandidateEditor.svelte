@@ -1,5 +1,6 @@
 <script lang="ts">
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
+	import { citedSources } from '#lib/utils/questionSources.js';
 	import { untrack } from 'svelte';
 	import QuestionRichTextEditor from '../questions/QuestionRichTextEditor.svelte';
 	import { useConvexClient } from 'convex-svelte';
@@ -131,12 +132,13 @@
 				<div class="label-caps {isMobile ? 'mb-2' : 'mb-3'}">Rationale</div>
 				<QuestionRichTextEditor label="Rationale" bind:value={rationale} disabled={saving} />
 				<QuestionSources
-					source={{
-						sourceDocumentId: initial.metadata.sourceDocumentId,
-						sourceCitations: initial.sourceCitations,
-						sourcePageNumbers: initial.sourcePageNumbers
-					}}
-					editing
+					sources={citedSources({
+						generation: {
+							sourceDocumentId: initial.metadata.sourceDocumentId,
+							sourceCitations: initial.sourceCitations,
+							sourcePageNumbers: initial.sourcePageNumbers
+						}
+					})}
 				/>
 			</div>
 		</fieldset>

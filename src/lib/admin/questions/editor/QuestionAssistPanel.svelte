@@ -56,6 +56,8 @@
 	const running = $derived(!error && (!run || run.status === 'running'));
 	const failure = $derived(error ?? (run?.status === 'failed' ? run.error : null));
 	const result = $derived(run?.status === 'done' ? run.result : undefined);
+	// Older runs stored one source.
+	const drafted = $derived(result?.sources ?? (result?.source ? [result.source] : []));
 	const seconds = $derived(
 		run?.finishedAt ? Math.max(1, Math.round((run.finishedAt - run.startedAt) / 1000)) : null
 	);
@@ -182,7 +184,9 @@
 							{/if}
 						</Trace.Icon>
 						<Trace.Title>
-							{result.source ? `Drafted from ${result.source.sourceTitle}` : 'Drafted'}
+							{drafted.length
+								? `Drafted from ${drafted[0].sourceTitle}${drafted.length > 1 ? ` +${drafted.length - 1}` : ''}`
+								: 'Drafted'}
 						</Trace.Title>
 						{#if seconds}<Trace.Description>{seconds} s</Trace.Description>{/if}
 					{/if}
@@ -236,13 +240,21 @@
 								{/if}
 								<dt class="text-muted-foreground">Rationale</dt>
 								<dd>{rationaleAction}</dd>
-								<dt class="text-muted-foreground">Source</dt>
+								<dt class="text-muted-foreground">
+									{drafted.length > 1 ? 'Sources' : 'Source'}
+								</dt>
 								<dd>
-									{#if result.source}
-										{result.source.sourceTitle}
-										<span class="text-muted-foreground"
-											>· {pageLabel(result.source.sourcePageNumbers)}</span
-										>
+									{#if drafted.length}
+										<ul class="space-y-0.5">
+											{#each drafted as source (source.sourceDocumentId)}
+												<li>
+													{source.sourceTitle}
+													<span class="text-muted-foreground"
+														>· {pageLabel(source.sourcePageNumbers)}</span
+													>
+												</li>
+											{/each}
+										</ul>
 									{:else}
 										<span class="text-muted-foreground">None found</span>
 									{/if}

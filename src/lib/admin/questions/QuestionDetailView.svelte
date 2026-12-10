@@ -2,6 +2,7 @@
 	import { acceptanceLevels } from '#lib/utils/freeResponse.js';
 	import AcceptanceMeter from '#lib/components/AcceptanceMeter.svelte';
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
+	import { citedSources } from '#lib/utils/questionSources.js';
 	import ExamFindings from '#lib/components/exam-findings/ExamFindings.svelte';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -274,7 +275,7 @@
 					{:else}
 						<p class="text-sm italic text-foreground/40">No ground truth defined</p>
 					{/if}
-					<QuestionSources source={question.metadata.source ?? question.metadata.generation} />
+					<QuestionSources sources={citedSources(question.metadata)} />
 				</div>
 			</div>
 
@@ -386,7 +387,7 @@
 				<div class="surface-muted" class:p-3={isMobile} class:p-4={!isMobile}>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					<div class="text-sm text-foreground/80 tiptap-content">{@html questionRationale}</div>
-					<QuestionSources source={question.metadata.source ?? question.metadata.generation} />
+					<QuestionSources sources={citedSources(question.metadata)} />
 				</div>
 			</div>
 		{/if}

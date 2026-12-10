@@ -5,6 +5,7 @@ import { requireClassAccess } from '../access';
 import { publishedQuestionCount } from '../moduleStats';
 import { getRationale } from '../../lib/utils/rationale';
 import { shuffledWithSeed } from '../../lib/utils/seededShuffle';
+import { citedSources } from '../../lib/utils/questionSources';
 import { clampInt, normalizeQuestionType } from './scoring';
 import {
 	MAX_QUESTIONS_PER_ATTEMPT,
@@ -209,15 +210,7 @@ export const createCustomQuizAttempt = authMutation({
 					rationale: getRationale(question),
 					examFindings: question.examFindings,
 					examFindingsStyle: question.examFindingsStyle,
-					source:
-						question.metadata.source ??
-						(question.metadata.generation?.sourceDocumentId
-							? {
-									sourceDocumentId: question.metadata.generation.sourceDocumentId,
-									sourcePageNumbers: question.metadata.generation.sourcePageNumbers,
-									sourceCitations: question.metadata.generation.sourceCitations
-								}
-							: undefined),
+					sources: citedSources(question.metadata),
 					questionUpdatedAt: question.updatedAt
 				},
 				response: {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ModuleProgress from './ModuleProgress.svelte';
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
+	import { citedSources } from '#lib/utils/questionSources.js';
 	import PanelRight from '@lucide/svelte/icons/panel-right';
 	import Eye from '@lucide/svelte/icons/eye';
 	import Info from '@lucide/svelte/icons/info';
@@ -192,10 +193,7 @@
 						>
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 							<div class="tiptap-content">{@html sanitizedRationale}</div>
-							<QuestionSources
-								source={currentlySelected?.metadata?.source ??
-									currentlySelected?.metadata?.generation}
-							/>
+							<QuestionSources sources={citedSources(currentlySelected?.metadata)} />
 						</div>
 					</Card.Content>
 				</Card.Root>
@@ -295,9 +293,7 @@
 			<div>
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				<div class="tiptap-content">{@html sanitizedRationale}</div>
-				<QuestionSources
-					source={currentlySelected?.metadata?.source ?? currentlySelected?.metadata?.generation}
-				/>
+				<QuestionSources sources={citedSources(currentlySelected?.metadata)} />
 			</div>
 		{/if}
 	</Dialog.Content>

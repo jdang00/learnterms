@@ -8,6 +8,7 @@
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { sheetDrag } from '#lib/utils/sheetDrag.js';
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
+	import { citedSources } from '#lib/utils/questionSources.js';
 	import SettingsModal from '#lib/components/SettingsModal.svelte';
 	import { untrack } from 'svelte';
 	import QuizDock from './QuizDock.svelte';
@@ -146,9 +147,7 @@
 	{#if canShowRationale}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		<div class="tiptap-content pb-2">{@html sanitizedRationale}</div>
-		<QuestionSources
-			source={currentlySelected?.metadata?.source ?? currentlySelected?.metadata?.generation}
-		/>
+		<QuestionSources sources={citedSources(currentlySelected?.metadata)} />
 	{/if}
 </Sheet>
 

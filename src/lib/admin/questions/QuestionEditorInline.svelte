@@ -264,7 +264,7 @@
 			if (mode === 'edit' && editingQuestion) {
 				await client.mutation(api.questions.write.updateQuestion, {
 					images,
-					source: form.questionSource ?? null,
+					sources: form.sourcesForSave(),
 					examFindings: canEditExamFindings ? examFindings : undefined,
 					examFindingsStyle: canEditExamFindings
 						? form.compactFindings
@@ -287,7 +287,7 @@
 
 				questionId = await client.mutation(api.questions.write.insertQuestion, {
 					images,
-					source: form.questionSource,
+					sources: form.sourcesForSave(),
 					examFindings,
 					examFindingsStyle: form.compactFindings ? 'compact' : undefined,
 					moduleId: moduleId as Id<'module'>,
@@ -390,7 +390,6 @@
 					{Content}
 					menuItems={rationaleMenuItems}
 					{moduleId}
-					{editingQuestion}
 					{editorResetKey}
 				/>
 				<AttachmentsSection {form} {media} {editingQuestion} bind:existingMedia />

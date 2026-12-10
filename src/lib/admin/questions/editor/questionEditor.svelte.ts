@@ -18,6 +18,7 @@ import {
 	type MatchingRowDraft
 } from '#lib/utils/matching.js';
 import { getRationale, getRationalePlainText } from '#lib/utils/rationale.js';
+import { citedSources, type CitedSource } from '#lib/utils/questionSources.js';
 
 export type QuestionItem = Doc<'question'>;
 export type EditorMode = 'add' | 'edit';
@@ -150,7 +151,9 @@ export class QuestionEditorState {
 	correctAnswers = $state<string[]>([]);
 	fitbAnswers = $state<FitbAnswerRow[]>([emptyFitbRow()]);
 	matchingRows = $state<MatchingRowDraft[]>(blankRows());
-	questionSource = $state<QuestionItem['metadata']['source']>();
+	/** Seeded from the AI citation, so editing the list keeps it unless the curator removes it. */
+	questionSources = $state<CitedSource[]>([]);
+	sourcesTouched = $state(false);
 	examFindings = $state<ExamFinding[]>([]);
 	compactFindings = $state(false);
 	editorView = $state<'question' | 'findings'>('question');
@@ -166,6 +169,22 @@ export class QuestionEditorState {
 	isSubmitting = $state(false);
 
 	constructor(private readonly notify: () => void) {}
+
+	setSources(sources: CitedSource[]) {
+		this.questionSources = sources;
+		this.sourcesTouched = true;
+		this.notify();
+	}
+
+	/** The curator's source list to save, or undefined when it is unchanged. */
+	sourcesForSave() {
+		if (!this.sourcesTouched) return undefined;
+		return this.questionSources.map((source) => ({
+			sourceDocumentId: source.sourceDocumentId,
+			sourceTitle: source.sourceTitle,
+			sourcePageNumbers: [...source.sourcePageNumbers]
+		}));
+	}
 
 	/** Tell the host the draft changed (unsaved-changes tracking). */
 	touch() {
@@ -226,7 +245,8 @@ export class QuestionEditorState {
 		const nextMatching = initialMatching(editingQuestion);
 
 		this.editorView = 'question';
-		this.questionSource = editingQuestion?.metadata.source;
+		this.questionSources = citedSources(editingQuestion?.metadata);
+		this.sourcesTouched = false;
 		this.compactFindings = editingQuestion?.examFindingsStyle === 'compact';
 		this.examFindings = (editingQuestion?.examFindings ?? []).map((finding) => ({
 			...finding,

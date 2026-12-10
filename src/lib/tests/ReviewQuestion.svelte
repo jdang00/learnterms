@@ -198,7 +198,7 @@
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 						{@html sanitizeHtml(getRationale(selectedItem.question))}
 					</div>
-					<QuestionSources source={selectedItem.question.source} />
+					<QuestionSources sources={selectedItem.question.sources} />
 				</Card.Content>
 			</Card.Root>
 		{:else}

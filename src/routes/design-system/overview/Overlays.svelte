@@ -20,6 +20,7 @@
 	import { Tip } from '#lib/components/ui/tooltip/index.js';
 	import DeleteConfirmationModal from '#lib/admin/DeleteConfirmationModal.svelte';
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
+	import { citedSources } from '#lib/utils/questionSources.js';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import Category from './Category.svelte';
 	import Spec from './Spec.svelte';
@@ -261,6 +262,6 @@
 		src={['ui/hover-card', 'QuestionSources']}
 		note="Source chips under a rationale. Hover a page for the cited passage."
 	>
-		<QuestionSources {source} />
+		<QuestionSources sources={citedSources({ generation: source })} />
 	</Spec>
 </Category>

@@ -14,41 +14,76 @@ import {
 import { applyQuestionCreationDeltaAndEvaluateBadges } from '../badgeEngine';
 import { manualQuestionSource } from '../schema';
 import type { Doc, Id } from '../_generated/dataModel';
-import type { MutationCtx } from '../_generated/server';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { MAX_SOURCE_DOCUMENTS } from '../../lib/utils/questionSources';
 import { convertQuestionType } from './options';
 
 // Modules are capped at MAX_QUESTIONS_PER_MODULE, so a per-module read never needs more than this.
 export const MODULE_QUESTION_READ_LIMIT = 1000;
 
-// Resolve the title on the server and keep source access within the destination cohort.
-export async function validateManualSource(
-	ctx: MutationCtx,
+type ManualSource = Infer<typeof manualQuestionSource>;
+
+// Resolve titles on the server and keep source access within the destination cohort.
+export async function validateManualSources(
+	ctx: QueryCtx,
 	moduleId: Id<'module'>,
-	source: Infer<typeof manualQuestionSource>
-) {
+	sources: ManualSource[]
+): Promise<ManualSource[]> {
+	// The same document twice merges into one entry.
+	const merged = new Map<Id<'contentLib'>, number[]>();
+	for (const source of sources)
+		merged.set(source.sourceDocumentId, [
+			...(merged.get(source.sourceDocumentId) ?? []),
+			...source.sourcePageNumbers
+		]);
+	if (merged.size > MAX_SOURCE_DOCUMENTS)
+		throw new Error(`Cite at most ${MAX_SOURCE_DOCUMENTS} source documents.`);
+	if (!merged.size) return [];
 	const module = await ctx.db.get(moduleId);
 	const classDoc = module ? await ctx.db.get(module.classId) : null;
-	const document = await ctx.db.get(source.sourceDocumentId);
-	if (
-		!document ||
-		document.deletedAt ||
-		document.cohortId !== classDoc?.cohortId ||
-		document.metadata?.storageProvider !== 'r2' ||
-		!['indexed', 'mapped'].includes(document.metadata.ingestionStatus ?? '')
-	) {
-		throw new Error('Source document is unavailable or belongs to another cohort.');
+	const validated: ManualSource[] = [];
+	for (const [documentId, pageNumbers] of merged) {
+		const document = await ctx.db.get(documentId);
+		if (
+			!document ||
+			document.deletedAt ||
+			document.cohortId !== classDoc?.cohortId ||
+			document.metadata?.storageProvider !== 'r2' ||
+			!['indexed', 'mapped'].includes(document.metadata.ingestionStatus ?? '')
+		) {
+			throw new Error('Source document is unavailable or belongs to another cohort.');
+		}
+		const pages = [...new Set(pageNumbers)].sort((a, b) => a - b);
+		const pageCount = document.metadata.pageCount;
+		if (
+			!pageCount ||
+			!pages.length ||
+			pages.length > pageCount ||
+			pages.some((page) => !Number.isInteger(page) || page < 1 || page > pageCount)
+		) {
+			throw new Error(`Select valid pages from ${document.title}.`);
+		}
+		validated.push({
+			sourceDocumentId: document._id,
+			sourcePageNumbers: pages,
+			sourceTitle: document.title
+		});
 	}
-	const pages = [...new Set(source.sourcePageNumbers)].sort((a, b) => a - b);
-	const pageCount = document.metadata.pageCount;
-	if (
-		!pageCount ||
-		!pages.length ||
-		pages.length > pageCount ||
-		pages.some((page) => !Number.isInteger(page) || page < 1 || page > pageCount)
-	) {
-		throw new Error('Select valid pages from the source document.');
-	}
-	return { sourceDocumentId: document._id, sourcePageNumbers: pages, sourceTitle: document.title };
+	return validated;
+}
+
+/**
+ * Applies a curator's source list to question metadata. A list replaces the AI citation, so an
+ * empty list is kept when the question has one (otherwise the AI citation would reappear).
+ */
+export function withManualSources(
+	metadata: Doc<'question'>['metadata'],
+	sources: ManualSource[] | null
+): Doc<'question'>['metadata'] {
+	const next = { ...metadata, source: undefined };
+	if (sources === null) return { ...next, sources: undefined };
+	const keepEmpty = Boolean(metadata.generation?.sourceDocumentId);
+	return { ...next, sources: sources.length || keepEmpty ? sources : undefined };
 }
 
 export const MAX_QUESTIONS_PER_MODULE = 150;

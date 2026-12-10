@@ -100,8 +100,7 @@ const submission = (overrides: Record<string, unknown> = {}) => ({
 	rationaleMode: 'replace',
 	rationale:
 		'Pilocarpine "contracts the ciliary muscle, opening the trabecular meshwork," which lowers IOP. Timolol and brimonidine reduce aqueous production, and latanoprost increases uveoscleral outflow.',
-	sourceDocument: 'D1',
-	sourcePages: [12, 99],
+	sources: [{ document: 'D1', pages: [12, 99] }],
 	coverage: 'full',
 	...overrides
 });
@@ -111,7 +110,10 @@ async function run(turns: AgentTurnResult[], overrides: Partial<AssistInput> = {
 	const steps: AssistStep[] = [];
 	const outcome = await runAssistLoop({
 		input: { ...input, ...overrides },
-		documents: [{ alias: 'D1', title: 'Glaucoma Drugs' }],
+		documents: [
+			{ alias: 'D1', title: 'Glaucoma Drugs' },
+			{ alias: 'D2', title: 'Autonomic Pharmacology' }
+		],
 		system: 'system',
 		firstMessage: 'first',
 		initialHits: hits,
@@ -129,7 +131,13 @@ async function run(turns: AgentTurnResult[], overrides: Partial<AssistInput> = {
 		},
 		tools: {
 			search: async () => [
-				{ alias: 'D1', title: 'Glaucoma Drugs', page: 13, text: 'Timolol blocks beta receptors.' }
+				{ alias: 'D1', title: 'Glaucoma Drugs', page: 13, text: 'Timolol blocks beta receptors.' },
+				{
+					alias: 'D2',
+					title: 'Autonomic Pharmacology',
+					page: 40,
+					text: 'Brimonidine is an alpha-2 agonist.'
+				}
 			],
 			readPages: async () => ({ pages: [], text: '' })
 		}
@@ -143,7 +151,7 @@ describe('assist loop', () => {
 			turnWith([{ name: 'submit_draft', input: submission() }])
 		]);
 		expect(outcome.result.distractors).toEqual(['Timolol', 'Latanoprost', 'Brimonidine']);
-		expect(outcome.result.source).toEqual({ alias: 'D1', pageNumbers: [12] });
+		expect(outcome.result.sources).toEqual([{ alias: 'D1', pageNumbers: [12] }]);
 		expect(outcome.result.unverifiedQuotes).toEqual([]);
 		expect(steps.at(-1)).toMatchObject({ id: 'write', status: 'done' });
 		expect(outcome.result.quotes).toEqual([
@@ -179,15 +187,39 @@ describe('assist loop', () => {
 					input: submission({
 						rationale:
 							'Pilocarpine "contracts the ciliary muscle, opening the trabecular meshwork." Timolol "blocks beta receptors" and lowers aqueous production instead.',
-						sourcePages: [12, 13]
+						sources: [{ document: 'D1', pages: [12, 13] }]
 					})
 				}
 			])
 		]);
 		expect(outcome.result.unverifiedQuotes).toEqual([]);
-		expect(outcome.result.source?.pageNumbers).toEqual([12, 13]);
+		expect(outcome.result.sources).toEqual([{ alias: 'D1', pageNumbers: [12, 13] }]);
 		expect(steps.find((step) => step.id === 'search-1' && step.status === 'done')?.items).toEqual([
-			'Glaucoma Drugs · p. 13'
+			'Glaucoma Drugs · p. 13',
+			'Autonomic Pharmacology · p. 40'
+		]);
+	});
+
+	test('a draft can cite several documents; unknown, repeated and unseen ones are dropped', async () => {
+		const { outcome } = await run([
+			turnWith([{ name: 'search_course_material', input: { query: 'brimonidine' } }]),
+			turnWith([
+				{
+					name: 'submit_draft',
+					input: submission({
+						sources: [
+							{ document: 'd2', pages: [40, 41] },
+							{ document: 'D1', pages: [99] },
+							{ document: 'D2', pages: [40] },
+							{ document: 'D9', pages: [1] }
+						]
+					})
+				}
+			])
+		]);
+		expect(outcome.result.sources).toEqual([
+			{ alias: 'D2', pageNumbers: [40] },
+			{ alias: 'D1', pageNumbers: [12, 13] }
 		]);
 	});
 

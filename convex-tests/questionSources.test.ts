@@ -1,14 +1,26 @@
 import { expect, test } from 'vitest';
-import { api } from '../src/convex/_generated/api';
+import { api, internal } from '../src/convex/_generated/api';
+import type { Id } from '../src/convex/_generated/dataModel';
+import { citedSources } from '../src/lib/utils/questionSources';
 import { setup } from './questionStudio.fixtures';
+
+const indexed = (pageCount: number) => ({
+	indexedAt: 1,
+	storageProvider: 'r2' as const,
+	ingestionStatus: 'indexed' as const,
+	pageCount
+});
 
 async function fixture() {
 	const base = await setup();
-	await base.t.run(async (ctx) => {
+	const secondDocumentId = await base.t.run(async (ctx) => {
 		await ctx.db.patch(base.ids.moduleId, { status: 'published' });
-		await ctx.db.patch(base.ids.documentId, {
-			title: 'Lecture notes',
-			metadata: { indexedAt: 1, storageProvider: 'r2', ingestionStatus: 'indexed', pageCount: 10 }
+		await ctx.db.patch(base.ids.documentId, { title: 'Lecture notes', metadata: indexed(10) });
+		return ctx.db.insert('contentLib', {
+			title: 'Atlas',
+			updatedAt: 1,
+			cohortId: base.ids.cohortId,
+			metadata: indexed(40)
 		});
 	});
 	const args = {
@@ -29,23 +41,21 @@ async function fixture() {
 		sourcePageNumbers: [3, 1, 3],
 		sourceTitle: 'Untrusted title'
 	};
-	return { ...base, args, source };
+	const second = {
+		sourceDocumentId: secondDocumentId,
+		sourcePageNumbers: [12],
+		sourceTitle: ''
+	};
+	return { ...base, args, source, second, secondDocumentId };
 }
 
-test('manual sources are optional, canonicalized, editable and removable', async () => {
-	const { t, owner, args, source } = await fixture();
-	const plainId = await owner.mutation(api.questions.write.insertQuestion, args);
-	expect((await t.run((ctx) => ctx.db.get(plainId)))?.metadata).toEqual({});
-	const questionId = await owner.mutation(api.questions.write.insertQuestion, { ...args, source });
-	let question = (await t.run((ctx) => ctx.db.get(questionId)))!;
-	expect(question.aiGenerated).toBe(false);
-	expect(question.metadata.generation).toBeUndefined();
-	expect(question.metadata.source).toEqual({
-		...source,
-		sourcePageNumbers: [1, 3],
-		sourceTitle: 'Lecture notes'
-	});
-	const update = {
+async function updateArgs(
+	t: Awaited<ReturnType<typeof fixture>>['t'],
+	questionId: Id<'question'>,
+	args: Awaited<ReturnType<typeof fixture>>['args']
+) {
+	const question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	return {
 		questionId,
 		moduleId: args.moduleId,
 		type: args.type,
@@ -55,51 +65,164 @@ test('manual sources are optional, canonicalized, editable and removable', async
 		rationale: args.rationale,
 		status: args.status
 	};
-	await owner.mutation(api.questions.write.updateQuestion, update);
-	expect((await t.run((ctx) => ctx.db.get(questionId)))?.metadata.source).toEqual(
-		question.metadata.source
-	);
-	await owner.mutation(api.questions.write.updateQuestion, {
-		...update,
-		source: { ...source, sourcePageNumbers: [5] }
+}
+
+test('manual sources cite several documents, canonicalized, editable and removable', async () => {
+	const { t, owner, args, source, second } = await fixture();
+	const plainId = await owner.mutation(api.questions.write.insertQuestion, args);
+	expect((await t.run((ctx) => ctx.db.get(plainId)))?.metadata).toEqual({});
+
+	const questionId = await owner.mutation(api.questions.write.insertQuestion, {
+		...args,
+		sources: [source, second, { ...source, sourcePageNumbers: [5] }]
 	});
+	let question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	expect(question.metadata.generation).toBeUndefined();
+	expect(question.metadata.sources).toEqual([
+		{ ...source, sourcePageNumbers: [1, 3, 5], sourceTitle: 'Lecture notes' },
+		{ ...second, sourceTitle: 'Atlas' }
+	]);
+
+	const update = await updateArgs(t, questionId, args);
+	await owner.mutation(api.questions.write.updateQuestion, update);
+	expect((await t.run((ctx) => ctx.db.get(questionId)))?.metadata.sources).toEqual(
+		question.metadata.sources
+	);
+
+	await owner.mutation(api.questions.write.updateQuestion, { ...update, sources: [second] });
 	question = (await t.run((ctx) => ctx.db.get(questionId)))!;
-	expect(question.metadata.source?.sourcePageNumbers).toEqual([5]);
-	await owner.mutation(api.questions.write.updateQuestion, { ...update, source: null });
-	expect((await t.run((ctx) => ctx.db.get(questionId)))?.metadata.source).toBeUndefined();
+	expect(question.metadata.sources?.map((s) => s.sourceDocumentId)).toEqual([
+		second.sourceDocumentId
+	]);
+
+	await owner.mutation(api.questions.write.updateQuestion, { ...update, sources: [] });
+	expect((await t.run((ctx) => ctx.db.get(questionId)))?.metadata.sources).toBeUndefined();
 });
 
-test('invalid pages and unavailable or foreign documents are rejected atomically', async () => {
-	const { t, ids, owner, args, source } = await fixture();
+test('legacy single-source clients still save', async () => {
+	const { t, owner, args, source } = await fixture();
+	const questionId = await owner.mutation(api.questions.write.insertQuestion, {
+		...args,
+		source
+	});
+	let question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	expect(question.metadata.source).toBeUndefined();
+	expect(question.metadata.sources).toEqual([
+		{ ...source, sourcePageNumbers: [1, 3], sourceTitle: 'Lecture notes' }
+	]);
+	const update = await updateArgs(t, questionId, args);
+	await owner.mutation(api.questions.write.updateQuestion, { ...update, source: null });
+	question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	expect(question.metadata.sources).toBeUndefined();
+});
+
+test('a curator list replaces the AI citation but keeps its quotes; null restores it', async () => {
+	const { t, ids, owner, args, second } = await fixture();
+	const questionId = await owner.mutation(api.questions.write.insertQuestion, args);
+	const citation = (page: number) => ({
+		citationId: `c${page}`,
+		pageNumber: page,
+		noteFile: 'Lecture notes.pdf',
+		chunkTitle: 'Chunk',
+		quote: `Quote ${page}`,
+		chunkIndex: 0
+	});
+	await t.run(async (ctx) => {
+		const question = (await ctx.db.get(questionId))!;
+		await ctx.db.patch(questionId, {
+			aiGenerated: true,
+			metadata: {
+				...question.metadata,
+				generation: {
+					model: 'm',
+					focus: 'f',
+					customPromptUsed: false,
+					sourceDocumentId: ids.documentId,
+					sourcePageNumbers: [2, 4],
+					sourceCitations: [citation(2), citation(4)]
+				}
+			}
+		});
+	});
+	const ai = { sourceDocumentId: ids.documentId, sourcePageNumbers: [4], sourceTitle: '' };
+	// AI questions reject rationales that name option letters.
+	const update = {
+		...(await updateArgs(t, questionId, args)),
+		rationale: 'Ciliary contraction opens the meshwork.'
+	};
+
+	await owner.mutation(api.questions.write.updateQuestion, { ...update, sources: [ai, second] });
+	let question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	const cited = citedSources(question.metadata);
+	expect(cited.map((s) => [s.sourceTitle, s.sourcePageNumbers])).toEqual([
+		['Lecture notes', [4]],
+		['Atlas', [12]]
+	]);
+	expect(cited[0].sourceCitations.map((c) => c.quote)).toEqual(['Quote 4']);
+
+	await owner.mutation(api.questions.write.updateQuestion, { ...update, sources: [] });
+	question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	expect(question.metadata.sources).toEqual([]);
+	expect(citedSources(question.metadata)).toEqual([]);
+
+	await owner.mutation(api.questions.write.updateQuestion, { ...update, sources: null });
+	question = (await t.run((ctx) => ctx.db.get(questionId)))!;
+	expect(citedSources(question.metadata).map((s) => s.sourcePageNumbers)).toEqual([[2, 4]]);
+});
+
+test('invalid pages, too many documents and foreign documents are rejected atomically', async () => {
+	const { t, ids, owner, args, source, second } = await fixture();
 	for (const pages of [[], [0], [11], [1.5]]) {
 		await expect(
 			owner.mutation(api.questions.write.insertQuestion, {
 				...args,
-				source: { ...source, sourcePageNumbers: pages }
+				sources: [second, { ...source, sourcePageNumbers: pages }]
 			})
-		).rejects.toThrow('valid pages');
+		).rejects.toThrow('valid pages from Lecture notes');
 	}
+	const many = await t.run(async (ctx) => {
+		const extra: Id<'contentLib'>[] = [];
+		for (let i = 0; i < 8; i++)
+			extra.push(
+				await ctx.db.insert('contentLib', {
+					title: `Doc ${i}`,
+					updatedAt: 1,
+					cohortId: ids.cohortId,
+					metadata: indexed(5)
+				})
+			);
+		return extra;
+	});
+	await expect(
+		owner.mutation(api.questions.write.insertQuestion, {
+			...args,
+			sources: [
+				source,
+				...many.map((id) => ({ ...second, sourceDocumentId: id, sourcePageNumbers: [1] }))
+			]
+		})
+	).rejects.toThrow('at most 8');
 	await t.run(async (ctx) => {
 		const cohort = (await ctx.db.get(ids.cohortId))!;
 		const { _id, _creationTime, ...fields } = cohort;
 		void _id;
 		void _creationTime;
 		const otherId = await ctx.db.insert('cohort', { ...fields, name: 'Other cohort' });
-		await ctx.db.patch(ids.documentId, { cohortId: otherId });
+		await ctx.db.patch(second.sourceDocumentId, { cohortId: otherId });
 	});
 	await expect(
-		owner.mutation(api.questions.write.insertQuestion, { ...args, source })
+		owner.mutation(api.questions.write.insertQuestion, { ...args, sources: [source, second] })
 	).rejects.toThrow('another cohort');
-	await t.run((ctx) => ctx.db.patch(ids.documentId, { cohortId: ids.cohortId, deletedAt: 1 }));
+	await t.run((ctx) => ctx.db.patch(ids.documentId, { deletedAt: 1 }));
 	await expect(
-		owner.mutation(api.questions.write.insertQuestion, { ...args, source })
+		owner.mutation(api.questions.write.insertQuestion, { ...args, sources: [source] })
 	).rejects.toThrow('unavailable');
 	expect(await t.run((ctx) => ctx.db.query('question').collect())).toHaveLength(0);
 });
 
-test('test attempts retain manual source chips in their snapshots', async () => {
-	const { t, ids, owner, args, source } = await fixture();
-	await owner.mutation(api.questions.write.insertQuestion, { ...args, source });
+test('test attempts snapshot every cited document', async () => {
+	const { t, ids, owner, args, source, second } = await fixture();
+	await owner.mutation(api.questions.write.insertQuestion, { ...args, sources: [source, second] });
 	const classId = await t.run(async (ctx) => (await ctx.db.get(ids.moduleId))!.classId);
 	await owner.mutation(api.tests.builder.createCustomQuizAttempt, {
 		classId,
@@ -112,9 +235,50 @@ test('test attempts retain manual source chips in their snapshots', async () => 
 	});
 	const items = await t.run((ctx) => ctx.db.query('quizAttemptItems').collect());
 	expect(items).toHaveLength(1);
-	expect(items[0].questionSnapshot.source).toEqual({
-		...source,
-		sourceTitle: 'Lecture notes',
-		sourcePageNumbers: [1, 3]
+	expect(
+		citedSources(items[0].questionSnapshot).map((s) => [s.sourceTitle, s.sourcePageNumbers])
+	).toEqual([
+		['Lecture notes', [1, 3]],
+		['Atlas', [12]]
+	]);
+});
+
+test('agent CLI tools add and replace citations', async () => {
+	const { t, ids, owner, args, source, secondDocumentId } = await fixture();
+	const questionId = await owner.mutation(api.questions.write.insertQuestion, {
+		...args,
+		sources: [source]
 	});
+	const documents = await t.query(internal.questions.sourceTools.listSourceDocuments, {
+		moduleId: ids.moduleId
+	});
+	expect(documents.map((doc) => doc.title).sort()).toEqual(['Atlas', 'Lecture notes']);
+
+	await t.mutation(internal.questions.sourceTools.citeQuestionSources, {
+		questionId,
+		sources: [
+			{ documentId: secondDocumentId, pages: [30, 2] },
+			{ documentId: ids.documentId, pages: [7] }
+		]
+	});
+	let cited = await t.query(internal.questions.sourceTools.getQuestionSources, { questionId });
+	expect(cited.map((s) => [s.title, s.pages])).toEqual([
+		['Lecture notes', [1, 3, 7]],
+		['Atlas', [2, 30]]
+	]);
+
+	await t.mutation(internal.questions.sourceTools.citeQuestionSources, {
+		questionId,
+		sources: [{ documentId: secondDocumentId, pages: [5] }],
+		mode: 'replace'
+	});
+	cited = await t.query(internal.questions.sourceTools.getQuestionSources, { questionId });
+	expect(cited.map((s) => [s.title, s.pages])).toEqual([['Atlas', [5]]]);
+
+	await expect(
+		t.mutation(internal.questions.sourceTools.citeQuestionSources, {
+			questionId,
+			sources: [{ documentId: secondDocumentId, pages: [41] }]
+		})
+	).rejects.toThrow('valid pages from Atlas');
 });

@@ -4,11 +4,10 @@
 	import Target from '@lucide/svelte/icons/target';
 	import type { Editor, EditorContent } from 'svelte-tiptap';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import QuestionSources from '#lib/components/QuestionSources.svelte';
 	import QuestionSourceEditor from '../QuestionSourceEditor.svelte';
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import type { ToolbarItem } from './toolbar';
-	import type { QuestionEditorState, QuestionItem } from './questionEditor.svelte';
+	import type { QuestionEditorState } from './questionEditor.svelte';
 
 	let {
 		form,
@@ -16,7 +15,6 @@
 		Content,
 		menuItems,
 		moduleId,
-		editingQuestion,
 		editorResetKey
 	}: {
 		form: QuestionEditorState;
@@ -24,7 +22,6 @@
 		Content: typeof EditorContent | undefined;
 		menuItems: ToolbarItem[];
 		moduleId: string;
-		editingQuestion: QuestionItem | null;
 		editorResetKey: string;
 	} = $props();
 </script>
@@ -83,14 +80,11 @@
 			<Skeleton class="m-3 h-12 rounded-lg" />
 		{/if}
 	</div>
-	{#if editingQuestion?.aiGenerated && !form.questionSource}
-		<QuestionSources source={editingQuestion?.metadata?.generation} editing />
-	{/if}
 	{#key editorResetKey}
 		<QuestionSourceEditor
 			moduleId={moduleId as Id<'module'>}
-			bind:source={form.questionSource}
-			onChange={() => form.touch()}
+			sources={form.questionSources}
+			onChange={(sources) => form.setSources(sources)}
 			disabled={form.isSubmitting}
 		/>
 	{/key}

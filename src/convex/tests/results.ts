@@ -3,6 +3,7 @@ import type { Doc } from '../_generated/dataModel';
 import { authQuery } from '../authQueries';
 import { requireClassAccess } from '../access';
 import { getRationale } from '../../lib/utils/rationale';
+import { citedSources } from '../../lib/utils/questionSources';
 import { buildCorrectAnswerDisplay } from './scoring';
 import { isClassDoc, isModuleDoc, requireAttemptOwner } from './shared';
 
@@ -63,7 +64,7 @@ export const getAttemptResults = authQuery({
 						examFindingsStyle: item.questionSnapshot.examFindingsStyle,
 						options: orderedOptions,
 						rationale: getRationale(item.questionSnapshot),
-						source: item.questionSnapshot.source
+						sources: citedSources(item.questionSnapshot)
 					},
 					response: item.response,
 					score: item.score,

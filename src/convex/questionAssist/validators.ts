@@ -20,6 +20,9 @@ export const assistInput = {
 	distractorCount: v.number(),
 	/** Plain text of whatever is in the rationale box. */
 	rationale: v.string(),
+	/** Documents the curator already cites; searched first. */
+	sourceDocumentIds: v.optional(v.array(v.id('contentLib'))),
+	/** Legacy single cited document. */
 	sourceDocumentId: v.optional(v.id('contentLib'))
 };
 export const assistInputValidator = v.object(assistInput);
@@ -36,18 +39,21 @@ export const assistStepValidator = v.object({
 });
 export type AssistStep = Infer<typeof assistStepValidator>;
 
+const assistSource = v.object({
+	sourceDocumentId: v.id('contentLib'),
+	sourceTitle: v.string(),
+	sourcePageNumbers: v.array(v.number())
+});
+
 export const assistResultValidator = v.object({
 	distractors: v.array(v.string()),
 	/** append: add `rationale` after the curator's text. replace: use it instead. keep: leave the box alone. */
 	rationaleMode: v.union(v.literal('append'), v.literal('replace'), v.literal('keep')),
 	rationale: v.string(),
-	source: v.optional(
-		v.object({
-			sourceDocumentId: v.id('contentLib'),
-			sourceTitle: v.string(),
-			sourcePageNumbers: v.array(v.number())
-		})
-	),
+	/** Every document the draft draws on, strongest first. */
+	sources: v.optional(v.array(assistSource)),
+	/** Legacy single source on older runs. */
+	source: v.optional(assistSource),
 	coverage: v.union(v.literal('full'), v.literal('partial'), v.literal('none')),
 	/** Every quoted phrase in the rationale. */
 	quotes: v.optional(v.array(v.string())),

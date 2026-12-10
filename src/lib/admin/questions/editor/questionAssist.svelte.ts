@@ -8,16 +8,22 @@ import { getRationalePlainText } from '#lib/utils/rationale.js';
 import { plainTextToHtml } from '#lib/utils/questionAuthoring.js';
 import { ConvexError } from 'convex/values';
 import { getErrorText } from '#lib/utils/errorHandling.js';
+import { MAX_SOURCE_DOCUMENTS, type CitedSource } from '#lib/utils/questionSources.js';
 import type { EditorOption, QuestionEditorState } from './questionEditor.svelte';
 
 type AssistResult = NonNullable<Doc<'questionAssistRuns'>['result']>;
-type Source = QuestionEditorState['questionSource'];
 type Snapshot = {
 	options: EditorOption[];
 	correctAnswers: string[];
 	rationale: string;
-	source: Source;
+	sources: CitedSource[];
+	sourcesTouched: boolean;
 };
+
+/** Documents a draft cites; older runs stored one. */
+export function draftSources(result: AssistResult) {
+	return result.sources ?? (result.source ? [result.source] : []);
+}
 
 const ASSIST_TYPES: string[] = [
 	QUESTION_TYPES.MULTIPLE_CHOICE,
@@ -143,7 +149,9 @@ export class QuestionAssist {
 						? distractorsNeeded(form.options, form.correctAnswers)
 						: 0,
 				rationale: getRationalePlainText(form.questionRationale),
-				sourceDocumentId: form.questionSource?.sourceDocumentId
+				sourceDocumentIds: form.questionSources
+					.slice(0, MAX_SOURCE_DOCUMENTS)
+					.map((source) => source.sourceDocumentId)
 			});
 		} catch (error) {
 			this.error = assistErrorText(error);
@@ -162,7 +170,8 @@ export class QuestionAssist {
 			options: form.options.map((option) => ({ ...option })),
 			correctAnswers: [...form.correctAnswers],
 			rationale: form.questionRationale,
-			source: form.questionSource
+			sources: form.questionSources,
+			sourcesTouched: form.sourcesTouched
 		};
 		if (result.distractors.length && form.questionType === QUESTION_TYPES.MULTIPLE_CHOICE)
 			form.options = fillDistractors(form.options, form.correctAnswers, result.distractors);
@@ -172,8 +181,14 @@ export class QuestionAssist {
 				editor.commands.setContent(plainTextToHtml(result.rationale));
 			form.rationaleUpdated(editor.getHTML());
 		}
-		// A source the curator picked stays.
-		if (result.source && !form.questionSource) form.questionSource = { ...result.source };
+		// Documents the curator cites keep their pages; the draft adds the ones they don't cite yet.
+		const cited = form.questionSources.map((source) => source.sourceDocumentId);
+		const added = draftSources(result)
+			.filter((source) => !cited.includes(source.sourceDocumentId))
+			.map((source) => ({ ...source, sourceCitations: [] }));
+		const room = MAX_SOURCE_DOCUMENTS - form.questionSources.length;
+		if (added.length && room > 0)
+			form.setSources([...form.questionSources, ...added.slice(0, room)]);
 		form.touch();
 	}
 
@@ -183,7 +198,8 @@ export class QuestionAssist {
 		const form = this.form;
 		form.options = snapshot.options;
 		form.correctAnswers = snapshot.correctAnswers;
-		form.questionSource = snapshot.source;
+		form.questionSources = snapshot.sources;
+		form.sourcesTouched = snapshot.sourcesTouched;
 		const editor = this.rationaleEditor();
 		if (editor) {
 			editor.commands.setContent(snapshot.rationale);

@@ -6,6 +6,7 @@ import { assertCohortStaff, requireClassAccess } from '../access';
 import { authCuratorMutation, authCuratorQuery } from '../authQueries';
 import { questionStudioRateLimiter } from '../questionStudio/runtime';
 import { getRationalePlainText } from '../../lib/utils/rationale';
+import { MAX_SOURCE_DOCUMENTS, citedSources } from '../../lib/utils/questionSources';
 import { topicOverlap, topicWords } from './checks';
 import { assistInput, assistResultValidator, assistStepValidator } from './validators';
 
@@ -35,8 +36,14 @@ export const startQuestionAssist = authCuratorMutation({
 			input.questionType === 'multiple_choice'
 				? Math.max(0, Math.min(MAX_DISTRACTORS, Math.floor(input.distractorCount)))
 				: 0;
-		if (input.sourceDocumentId) {
-			const document = await ctx.db.get(input.sourceDocumentId);
+		const cited = [
+			...new Set([
+				...(input.sourceDocumentIds ?? []),
+				...(input.sourceDocumentId ? [input.sourceDocumentId] : [])
+			])
+		].slice(0, MAX_SOURCE_DOCUMENTS);
+		for (const id of cited) {
+			const document = await ctx.db.get(id);
 			if (!document || document.deletedAt || document.cohortId !== classDoc.cohortId)
 				throw new Error('Source document not found');
 		}
@@ -51,6 +58,8 @@ export const startQuestionAssist = authCuratorMutation({
 			status: 'running',
 			input: {
 				...input,
+				sourceDocumentId: undefined,
+				sourceDocumentIds: cited.length ? cited : undefined,
 				stem,
 				correct,
 				wrong: input.wrong.map((text) => text.trim()).filter(Boolean),
@@ -136,8 +145,8 @@ type CandidateDocument = {
 	score: number;
 };
 
-const citedDocument = (question: Doc<'question'>) =>
-	question.metadata.source?.sourceDocumentId ?? question.metadata.generation?.sourceDocumentId;
+const citedDocuments = (question: Doc<'question'>) =>
+	citedSources(question.metadata).map((source) => source.sourceDocumentId);
 
 const isSearchable = (doc: Doc<'contentLib'>) =>
 	!doc.deletedAt &&
@@ -168,7 +177,7 @@ export const getRunContext = internalQuery({
 		const cite = (id: Id<'contentLib'> | undefined, weight: number) => {
 			if (id) cites.set(id, (cites.get(id) ?? 0) + weight);
 		};
-		for (const question of moduleQuestions) cite(citedDocument(question), 3);
+		for (const question of moduleQuestions) for (const id of citedDocuments(question)) cite(id, 3);
 		const siblings = await ctx.db
 			.query('module')
 			.withIndex('by_classId', (q) => q.eq('classId', classDoc._id))
@@ -179,9 +188,15 @@ export const getRunContext = internalQuery({
 				.query('question')
 				.withIndex('by_moduleId', (q) => q.eq('moduleId', sibling._id))
 				.take(25);
-			for (const question of questions) if (!question.deletedAt) cite(citedDocument(question), 1);
+			for (const question of questions)
+				if (!question.deletedAt) for (const id of citedDocuments(question)) cite(id, 1);
 		}
 
+		// The curator's own citations search first, in their order.
+		const curatorCited = [
+			...(run.input.sourceDocumentIds ?? []),
+			...(run.input.sourceDocumentId ? [run.input.sourceDocumentId] : [])
+		];
 		const stemWords = topicWords(run.input.stem);
 		const titleWords = topicWords(`${module.title} ${classDoc.name}`);
 		const documents: CandidateDocument[] = (
@@ -199,7 +214,7 @@ export const getRunContext = internalQuery({
 					title: doc.title,
 					pageCount: doc.metadata?.pageCount,
 					score:
-						(doc._id === run.input.sourceDocumentId ? 1000 : 0) +
+						(curatorCited.includes(doc._id) ? 1000 - curatorCited.indexOf(doc._id) : 0) +
 						(cites.get(doc._id) ?? 0) +
 						6 * topicOverlap(words, stemWords) +
 						4 * topicOverlap(words, titleWords)

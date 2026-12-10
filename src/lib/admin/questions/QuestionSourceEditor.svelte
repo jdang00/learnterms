@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
-	import FileText from '@lucide/svelte/icons/file-text';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import type { Doc, Id } from '../../../convex/_generated/dataModel';
+	import { MAX_SOURCE_DOCUMENTS, type CitedSource } from '#lib/utils/questionSources.js';
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
 	import RagDocumentBrowser from '../source/RagDocumentBrowser.svelte';
 	import QuestionStudioPagePicker from '../question-studio/QuestionStudioPagePicker.svelte';
@@ -15,16 +15,15 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 
-	type Source = NonNullable<Doc<'question'>['metadata']['source']>;
 	let {
 		moduleId,
-		source = $bindable<Source | undefined>(),
+		sources,
 		onChange,
 		disabled = false
 	}: {
 		moduleId: Id<'module'>;
-		source?: Source;
-		onChange: () => void;
+		sources: CitedSource[];
+		onChange: (sources: CitedSource[]) => void;
 		disabled?: boolean;
 	} = $props();
 	const client = useConvexClient();
@@ -102,7 +101,9 @@
 			documentId = id;
 			pdfResource = resource;
 			documentTitle = title;
-			pages = source?.sourceDocumentId === id ? [...source.sourcePageNumbers] : [];
+			pages = [
+				...(sources.find((source) => source.sourceDocumentId === id)?.sourcePageNumbers ?? [])
+			];
 			preview = result;
 			recentDocumentId = id;
 			sessionStorage.setItem(recentDocumentKey, id);
@@ -144,71 +145,104 @@
 		await tick();
 		documentOpen = true;
 	}
+	function addDocument() {
+		if (sources.length) {
+			error = '';
+			warmPdfRenderer();
+			documentOpen = true;
+		} else {
+			openSource();
+		}
+	}
 	function applyPages() {
 		if (!documentId) return;
-		source = pages.length
-			? { sourceDocumentId: documentId, sourceTitle: documentTitle, sourcePageNumbers: [...pages] }
-			: undefined;
-		onChange();
+		const id = documentId;
+		const sorted = [...pages].sort((a, b) => a - b);
+		const cited = sources.some((source) => source.sourceDocumentId === id);
+		if (!sorted.length) {
+			if (cited) onChange(sources.filter((source) => source.sourceDocumentId !== id));
+			return;
+		}
+		if (cited) {
+			onChange(
+				sources.map((source) =>
+					source.sourceDocumentId === id
+						? {
+								...source,
+								sourcePageNumbers: sorted,
+								sourceCitations: source.sourceCitations.filter((citation) =>
+									sorted.includes(citation.pageNumber)
+								)
+							}
+						: source
+				)
+			);
+			return;
+		}
+		if (sources.length >= MAX_SOURCE_DOCUMENTS) {
+			error = `Questions can cite up to ${MAX_SOURCE_DOCUMENTS} documents.`;
+			return;
+		}
+		onChange([
+			...sources,
+			{
+				sourceDocumentId: id,
+				sourceTitle: documentTitle,
+				sourcePageNumbers: sorted,
+				sourceCitations: []
+			}
+		]);
 	}
 </script>
 
 <div class="mt-3">
 	<div class="flex flex-wrap items-center gap-2">
 		<span class="text-xs font-medium text-foreground/60"
-			>Source <span class="font-normal text-foreground/40">(optional)</span></span
+			>Sources <span class="font-normal text-foreground/40">(optional)</span></span
 		>
 		<Button
 			variant="ghost"
 			tone="neutral"
 			size="xs"
-			disabled={disabled || !module.data?.cohortId || loading}
-			onclick={() => {
-				if (source) {
-					warmPdfRenderer();
-					documentOpen = true;
-				} else {
-					openSource();
-				}
-			}}
+			disabled={disabled ||
+				!module.data?.cohortId ||
+				loading ||
+				sources.length >= MAX_SOURCE_DOCUMENTS}
+			title={sources.length >= MAX_SOURCE_DOCUMENTS
+				? `Questions can cite up to ${MAX_SOURCE_DOCUMENTS} documents.`
+				: undefined}
+			onclick={addDocument}
 		>
-			<Plus size={12} />{source ? 'Change document' : 'Add source'}
+			<Plus size={12} />{sources.length ? 'Add document' : 'Add source'}
 		</Button>
-		{#if source}
-			<Button
-				variant="ghost"
-				tone="neutral"
-				size="xs"
-				disabled={disabled || loading}
-				onclick={() => source && chooseDocument(source.sourceDocumentId, source.sourceTitle)}
-				><FileText size={12} />Edit pages</Button
-			>
-			<Button
-				variant="ghost"
-				tone="neutral"
-				size="xs"
-				{disabled}
-				onclick={() => {
-					source = undefined;
-					onChange();
-				}}>Remove source</Button
-			>
-		{/if}
 	</div>
 	{#if loading}<p class="mt-2 text-xs text-foreground/50" role="status">
 			Loading source pages…
 		</p>{/if}
 	{#if error}<p class="mt-2 text-xs text-error-ink" role="alert">{error}</p>{/if}
 	<QuestionSources
-		{source}
-		onRemovePage={disabled
-			? undefined
-			: (page) => {
-					if (!source) return;
+		{sources}
+		{disabled}
+		onEditDocument={(source) => chooseDocument(source.sourceDocumentId, source.sourceTitle)}
+		onRemoveDocument={(id) => onChange(sources.filter((source) => source.sourceDocumentId !== id))}
+		onRemovePage={(id, page) =>
+			onChange(
+				sources.flatMap((source) => {
+					if (source.sourceDocumentId !== id) return [source];
 					const remaining = source.sourcePageNumbers.filter((number) => number !== page);
-					source = remaining.length ? { ...source, sourcePageNumbers: remaining } : undefined;
-					onChange();
-				}}
+					return remaining.length
+						? [
+								{
+									...source,
+									sourcePageNumbers: remaining,
+									sourceCitations: source.sourceCitations.filter(
+										(citation) => citation.pageNumber !== page
+									)
+								}
+							]
+						: [];
+				})
+			)}
 	/>
 </div>
 
@@ -244,7 +278,7 @@
 			{#if module.data?.cohortId}
 				<RagDocumentBrowser
 					cohortId={module.data.cohortId}
-					selectedDocumentId={source?.sourceDocumentId ?? recentDocumentId}
+					selectedDocumentId={recentDocumentId}
 					onSelect={(doc) => chooseDocument(doc._id, doc.title)}
 					onIntent={warmDocument}
 				/>

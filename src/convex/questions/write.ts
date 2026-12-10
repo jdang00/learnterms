@@ -23,13 +23,16 @@ import {
 	normalizeIncomingRationale,
 	prepareAiPublication,
 	publishedUnits,
-	validateManualSource
+	validateManualSources,
+	withManualSources
 } from './shared';
 
 export const insertQuestion = authCuratorMutation({
 	returns: v.id('question'),
 	args: {
 		images: v.optional(v.array(imageAttachment)),
+		sources: v.optional(v.array(manualQuestionSource)),
+		/** Legacy single source from clients older than `sources`. */
 		source: v.optional(manualQuestionSource),
 		examFindings: v.optional(examFindingsValidator),
 		examFindingsStyle: v.optional(examFindingsStyleValidator),
@@ -90,9 +93,14 @@ export const insertQuestion = authCuratorMutation({
 			examFindings
 		});
 
-		const { images, source, ...questionFields } = args;
-		const metadata = source
-			? { ...args.metadata, source: await validateManualSource(ctx, args.moduleId, source) }
+		const { images, source, sources, ...questionFields } = args;
+		const validSources = await validateManualSources(
+			ctx,
+			args.moduleId,
+			sources ?? (source ? [source] : [])
+		);
+		const metadata = validSources.length
+			? { ...args.metadata, sources: validSources }
 			: args.metadata;
 		const id = await ctx.db.insert('question', {
 			...questionFields,
@@ -193,6 +201,9 @@ export const updateQuestion = authCuratorMutation({
 	returns: v.object({ updated: v.boolean() }),
 	args: {
 		images: v.optional(v.array(imageAttachment)),
+		/** The full ordered list; null drops manual sources and falls back to the AI citation. */
+		sources: v.optional(v.union(v.array(manualQuestionSource), v.null())),
+		/** Legacy single source from clients older than `sources`. */
 		source: v.optional(v.union(manualQuestionSource, v.null())),
 		examFindings: v.optional(v.union(examFindingsValidator, v.null())),
 		examFindingsStyle: v.optional(v.union(examFindingsStyleValidator, v.null())),
@@ -277,12 +288,18 @@ export const updateQuestion = authCuratorMutation({
 			examFindings
 		});
 
-		const metadata = { ...questionToUpdate.metadata };
-		if (args.source !== undefined) {
-			metadata.source =
-				args.source === null
+		let metadata = questionToUpdate.metadata;
+		const requested =
+			args.sources !== undefined
+				? args.sources
+				: args.source === undefined
 					? undefined
-					: await validateManualSource(ctx, args.moduleId, args.source);
+					: args.source && [args.source];
+		if (requested !== undefined) {
+			metadata = withManualSources(
+				metadata,
+				requested === null ? null : await validateManualSources(ctx, args.moduleId, requested)
+			);
 		}
 		await ctx.db.patch(args.questionId, {
 			metadata,

@@ -1,25 +1,19 @@
-import { embed } from 'ai';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
-import { internalAction, type ActionCtx } from '../_generated/server';
-import { EMBEDDING_MODEL, STAGE_MODELS } from '../aiModels';
+import { internalAction } from '../_generated/server';
+import { STAGE_MODELS } from '../aiModels';
 import { callAgentTurn } from '../questionStudio/provider';
 import { captureTelemetry } from '../questionStudio/runtime';
 import {
 	assertAnthropicKey,
 	assertOpenRouterKey,
-	openRouter,
 	type StoredMarkdownPage
 } from '../questionStudio/shared';
-import {
-	documentNamespace,
-	documentRag,
-	loadMarkdownPages,
-	pagesToPromptText
-} from '../questionStudio/sourceRetrieval';
+import { loadMarkdownPages, pagesToPromptText } from '../questionStudio/sourceRetrieval';
+import { searchDocuments } from './documentSearch';
 import { formatPageList } from './checks';
-import { formatHits, hitLabels, runAssistLoop, type AssistHit } from './loop';
+import { formatHits, hitLabels, runAssistLoop } from './loop';
 import { ASSIST_SYSTEM, formatAssistRequest } from './prompt';
 import type { AssistStep } from './validators';
 
@@ -28,61 +22,6 @@ const INITIAL_DOCUMENTS = 8;
 const TOOL_DOCUMENTS = 6;
 
 type Candidate = { id: Id<'contentLib'>; title: string; alias: string; score: number };
-
-// Index headers repeat the document and page on every chunk; the hit label already says both.
-const CHUNK_HEADER = /^(Document|File|Page|Page section|Tables on page): .*$/gm;
-
-// One embedding per query; vector scores compare across documents, where hybrid rank scores don't.
-async function searchDocuments(
-	ctx: ActionCtx,
-	documents: Candidate[],
-	query: string,
-	limit: number
-): Promise<AssistHit[]> {
-	if (!documents.length) return [];
-	const { embedding } = await embed({
-		model: openRouter().embedding(EMBEDDING_MODEL),
-		value: query.slice(0, 2000)
-	});
-	const results = await Promise.all(
-		documents.map(async (doc) => {
-			try {
-				const search = await documentRag.search(ctx, {
-					namespace: documentNamespace(doc.id),
-					query: embedding,
-					limit: 3,
-					chunkContext: { before: 0, after: 1 },
-					searchType: 'vector'
-				});
-				return search.results.flatMap((result) => {
-					const page = Number(
-						result.content.find((chunk) => chunk.metadata?.pageNumber)?.metadata?.pageNumber
-					);
-					if (!Number.isFinite(page) || page <= 0) return [];
-					const text = result.content
-						.map((chunk) => chunk.text.replace(CHUNK_HEADER, '').trim())
-						.join('\n')
-						.replace(/\n{3,}/g, '\n\n');
-					return [{ alias: doc.alias, title: doc.title, page, text, score: result.score }];
-				});
-			} catch {
-				return [];
-			}
-		})
-	);
-	const seen = new Set<string>();
-	return results
-		.flat()
-		.sort((a, b) => b.score - a.score)
-		.filter((hit) => {
-			const key = `${hit.alias}:${hit.page}`;
-			if (seen.has(key)) return false;
-			seen.add(key);
-			return true;
-		})
-		.slice(0, limit)
-		.map(({ score: _score, ...hit }) => hit);
-}
 
 export const runQuestionAssist = internalAction({
 	args: { runId: v.id('questionAssistRuns') },
@@ -198,24 +137,24 @@ export const runQuestionAssist = internalAction({
 				}
 			});
 
-			const { source, ...result } = outcome.result;
-			const sourceDoc = source ? byAlias.get(source.alias) : undefined;
+			const { sources: cited = [], ...result } = outcome.result;
+			const sources = cited.flatMap((source) => {
+				const doc = byAlias.get(source.alias);
+				return doc
+					? [
+							{
+								sourceDocumentId: doc.id,
+								sourceTitle: doc.title,
+								sourcePageNumbers: source.pageNumbers
+							}
+						]
+					: [];
+			});
 			await ctx.runMutation(internal.questionAssist.runs.finishRun, {
 				runId,
 				model,
 				costUsd,
-				result: {
-					...result,
-					...(sourceDoc && source
-						? {
-								source: {
-									sourceDocumentId: sourceDoc.id,
-									sourceTitle: sourceDoc.title,
-									sourcePageNumbers: source.pageNumbers
-								}
-							}
-						: {})
-				}
+				result: { ...result, ...(sources.length ? { sources } : {}) }
 			});
 			if (context.clerkUserId)
 				await captureTelemetry(ctx, {
@@ -231,7 +170,10 @@ export const runQuestionAssist = internalAction({
 						rationale_mode: result.rationaleMode,
 						coverage: result.coverage,
 						unverified_quotes: result.unverifiedQuotes.length,
-						source_pages: sourceDoc && source ? formatPageList(source.pageNumbers) : null
+						source_documents: sources.length,
+						source_pages: sources.length
+							? sources.map((source) => formatPageList(source.sourcePageNumbers)).join(' | ')
+							: null
 					}
 				});
 		} catch (error) {
