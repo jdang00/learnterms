@@ -47,6 +47,20 @@ describe('design system', () => {
 		expect(offenders).toEqual([]);
 	});
 
+	test('prose blocks invert in dark mode', async () => {
+		const offenders: string[] = [];
+		for await (const { file, source } of appSources()) {
+			// SourcePagePreview renders on a white page, like the PDF canvas.
+			if (file.endsWith('SourcePagePreview.svelte')) continue;
+			for (const [, , classes] of source.matchAll(CLASS_STRING)) {
+				const tokens = classes.split(/\s+/);
+				if (tokens.includes('prose') && !tokens.includes('dark:prose-invert'))
+					offenders.push(`${file}: ${classes}`);
+			}
+		}
+		expect(offenders).toEqual([]);
+	});
+
 	test('spinners and popovers use the shared primitives', async () => {
 		const offenders: string[] = [];
 		for await (const { file, source } of appSources()) {

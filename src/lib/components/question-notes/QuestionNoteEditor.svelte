@@ -186,7 +186,8 @@
 			content: JSON.parse(content),
 			editorProps: {
 				attributes: {
-					class: 'prose prose-sm max-w-none min-h-full p-3 outline-none break-words',
+					class:
+						'prose prose-sm dark:prose-invert max-w-none min-h-full p-3 outline-none break-words',
 					role: 'textbox',
 					'aria-label': 'Your note',
 					'aria-multiline': 'true',

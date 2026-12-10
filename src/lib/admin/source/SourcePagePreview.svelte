@@ -40,6 +40,8 @@
 
 <style>
 	.source-page {
+		background: white;
+		box-shadow: 0 2px 12px #0000000d;
 		color: #1f2937;
 		font-family: Georgia, 'Times New Roman', serif;
 		font-size: 15px;

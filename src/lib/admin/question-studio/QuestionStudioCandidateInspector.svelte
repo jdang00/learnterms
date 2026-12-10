@@ -235,7 +235,7 @@
 				<h3 class="text-sm font-semibold {isMobile ? 'mb-2' : 'mb-3'}">Rationale</h3>
 				<div class="rounded-2xl border border-border bg-muted/30 {isMobile ? 'p-3' : 'p-4'}">
 					<div
-						class="prose prose-sm max-w-none tiptap-content text-sm leading-relaxed text-foreground/80"
+						class="prose prose-sm dark:prose-invert max-w-none tiptap-content text-sm leading-relaxed text-foreground/80"
 					>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 						{@html sanitizeHtml(candidate.rationale)}
