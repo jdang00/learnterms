@@ -2,12 +2,12 @@
 	"src/convex/badges.ts": 945,
 	"src/convex/gradeCalculatorCatalog.ts": 779,
 	"src/convex/progress.ts": 951,
-	"src/convex/schema.ts": 1134,
+	"src/convex/schema.ts": 1125,
 	"src/convex/userProgress.ts": 638,
 	"src/lib/admin/questions/ExamFindingEditorCard.svelte": 811,
 	"src/lib/components/calculator/CalculatorPanel.svelte": 656,
 	"src/lib/components/landing/LandingPage.svelte": 979,
-	"src/lib/components/landing/QuizPreviewReplica.svelte": 621,
+	"src/lib/components/landing/QuizPreviewReplica.svelte": 619,
 	"src/lib/content/changelog.ts": 749,
 	"src/lib/examFindings/catalog.ts": 790,
 	"src/lib/tests/attempt.svelte.ts": 675,
@@ -18,5 +18,5 @@
 	"src/routes/classes/[classId]/modules/[moduleId]/states.svelte.ts": 879,
 	"src/routes/classes/[classId]/tests/new/+page.svelte": 775,
 	"src/routes/cohort/+page.svelte": 736,
-	"src/routes/tools/grade-calculator/+page.svelte": 641
+	"src/routes/tools/grade-calculator/+page.svelte": 633
 }

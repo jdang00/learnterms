@@ -1,10 +1,9 @@
 import { v } from 'convex/values';
 import { query, mutation } from './_generated/server';
 import schema from './schema';
-import { requireMediaQuestion } from './questionMediaAccess';
+import { listQuestionMedia, requireMediaQuestion } from './questionMediaAccess';
 import { requireCurrentUser } from './access';
 import { validateMediaText } from './questionMediaSaving';
-import { r2 } from './r2Documents';
 
 export const getByQuestionId = query({
 	args: { questionId: v.id('question'), urlRefresh: v.optional(v.number()) },
@@ -17,22 +16,7 @@ export const getByQuestionId = query({
 	),
 	handler: async (ctx, { questionId }) => {
 		const { cohortId } = await requireMediaQuestion(ctx, questionId);
-		const media = await ctx.db
-			.query('questionMedia')
-			.withIndex('by_questionId_deletedAt', (q) =>
-				q.eq('questionId', questionId).eq('deletedAt', undefined)
-			)
-			.take(1000);
-		return await Promise.all(
-			media
-				.sort((a, b) => a.order - b.order)
-				.map(async (item) => {
-					if (item.metadata.storageProvider !== 'r2') return item;
-					if (!item.metadata.r2Key || item.metadata.cohortId !== cohortId)
-						throw new Error('Image storage scope mismatch');
-					return { ...item, url: await r2.getUrl(item.metadata.r2Key, { expiresIn: 60 * 60 }) };
-				})
-		);
+		return await listQuestionMedia(ctx, questionId, cohortId);
 	}
 });
 

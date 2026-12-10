@@ -3,6 +3,7 @@ import { acceptanceValidator, freeResponseGradeValidator } from './freeResponseV
 import { examFindingsStyleValidator, examFindingsValidator } from './examFindingsValidators';
 import { questionExemplarsTable } from './questionStudio/exemplarValidators';
 import { questionAssistRunsTable } from './questionAssist/validators';
+import { printDocumentsTable } from './print/validators';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
@@ -344,18 +345,7 @@ export default defineSchema({
 					curatorRevision: v.optional(v.number()),
 					sourceDocumentId: v.optional(v.id('contentLib')),
 					sourcePageNumbers: v.optional(v.array(v.number())),
-					sourceCitations: v.optional(
-						v.array(
-							v.object({
-								citationId: v.string(),
-								pageNumber: v.number(),
-								noteFile: v.string(),
-								chunkTitle: v.string(),
-								quote: v.optional(v.string()),
-								chunkIndex: v.number()
-							})
-						)
-					),
+					sourceCitations: v.optional(v.array(questionStudioSourceCitation)),
 					topicTitle: v.optional(v.string()),
 					questionType: v.optional(questionStudioQuestionType),
 					reasoningOrder: v.optional(
@@ -1104,6 +1094,7 @@ export default defineSchema({
 		metadata: v.optional(v.object({})),
 		deletedAt: v.optional(v.number())
 	}).index('by_documentId', ['documentId']),
+	printDocuments: printDocumentsTable,
 	// DEPRECATED: retained so existing old workflow job documents do not break schema validation.
 	pdfProcessingJobs: defineTable({
 		documentId: v.id('contentLib'),
