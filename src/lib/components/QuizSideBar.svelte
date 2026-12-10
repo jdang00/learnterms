@@ -57,6 +57,7 @@
 </script>
 
 <div
+	data-exam-toolkit
 	class="
 	 hidden lg:flex lg:flex-col relative
 	 overflow-y-auto overflow-x-hidden

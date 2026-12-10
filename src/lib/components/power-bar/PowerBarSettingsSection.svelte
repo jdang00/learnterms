@@ -1,27 +1,26 @@
 <script lang="ts">
-	import Moon from '@lucide/svelte/icons/moon';
-	import Sun from '@lucide/svelte/icons/sun';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Settings2 from '@lucide/svelte/icons/settings-2';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as ButtonGroup from '#lib/components/ui/button-group/index.js';
+	import { SegmentedControl } from '#lib/components/ui/segmented-control/index.js';
+	import { THEME_LABELS, THEME_MODES, type ThemeMode } from '#lib/theme.svelte.js';
+	import { THEME_ICONS } from '#lib/components/themeIcons.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Command } from 'bits-ui';
 	import { POWER_HEADING_CLASS } from './styles';
 
 	interface Props {
 		searchQuery?: string;
-		isDarkMode?: boolean;
+		themeMode?: ThemeMode;
 		autoNextEnabled?: boolean;
 		optionsShuffleEnabled?: boolean;
-		onSetTheme?: (themeName: 'light' | 'dark') => void;
+		onSetTheme?: (mode: ThemeMode) => void;
 		onSetAutoNext?: (enabled: boolean) => void;
 		onSetShuffleAnswers?: (enabled: boolean) => void;
 	}
 
 	let {
 		searchQuery = '',
-		isDarkMode = false,
+		themeMode = 'light',
 		autoNextEnabled = true,
 		optionsShuffleEnabled = false,
 		onSetTheme,
@@ -36,8 +35,14 @@
 
 	const showTheme = $derived.by(() => {
 		const query = searchQuery.trim().toLowerCase();
-		return matchesQuery(query, ['theme', 'light', 'dark', 'mode', 'appearance']);
+		return matchesQuery(query, ['theme', 'light', 'dark', 'examplify', 'mode', 'appearance']);
 	});
+
+	const themeOptions = THEME_MODES.map((mode) => ({
+		value: mode,
+		label: THEME_LABELS[mode],
+		icon: THEME_ICONS[mode]
+	}));
 
 	const showAutoNext = $derived.by(() => {
 		const query = searchQuery.trim().toLowerCase();
@@ -65,36 +70,19 @@
 					<Command.Item
 						value="setting:theme"
 						class={ROW_CLASS}
-						onSelect={() => onSetTheme?.(isDarkMode ? 'light' : 'dark')}
+						onSelect={() =>
+							onSetTheme?.(THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length])}
 					>
-						<div class="min-w-0">
-							<p class="text-[13px] font-semibold">Theme</p>
-							<p class="text-[11px] text-foreground/50">Switch between light and dark mode</p>
-						</div>
+						<p class="min-w-0 text-[13px] font-semibold">Theme</p>
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 						<div onclick={stop}>
-							<ButtonGroup.Root>
-								<Button
-									size="xs"
-									variant={isDarkMode ? 'ghost' : 'solid'}
-									tone={isDarkMode ? 'neutral' : 'primary'}
-									tabindex={-1}
-									onclick={() => onSetTheme?.('light')}
-								>
-									<Sun size={13} />
-									Light
-								</Button>
-								<Button
-									size="xs"
-									variant={isDarkMode ? 'solid' : 'ghost'}
-									tone={isDarkMode ? 'primary' : 'neutral'}
-									tabindex={-1}
-									onclick={() => onSetTheme?.('dark')}
-								>
-									<Moon size={13} />
-									Dark
-								</Button>
-							</ButtonGroup.Root>
+							<SegmentedControl
+								size="xs"
+								value={themeMode}
+								options={themeOptions}
+								onValueChange={(value) => onSetTheme?.(value as ThemeMode)}
+								aria-label="Theme"
+							/>
 						</div>
 					</Command.Item>
 				{/if}

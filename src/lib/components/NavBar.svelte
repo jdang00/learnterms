@@ -101,7 +101,7 @@
 	}
 </script>
 
-<div class="flex h-16 w-full items-center bg-background p-2">
+<div class="flex h-16 w-full items-center bg-background p-2" data-app-header>
 	<div class="inline-flex w-1/2 items-center justify-start">
 		<BrandLogo class="ml-1 rounded-full px-2 py-1 text-xl sm:ml-2" />
 	</div>

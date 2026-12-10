@@ -58,6 +58,8 @@
 					tone="warning"
 					variant={currentResponse.isFlagged ? 'solid' : 'soft'}
 					onclick={() => runner.toggleFlag(currentItem)}
+					data-command="flag"
+					aria-pressed={currentResponse.isFlagged}
 					aria-label={currentResponse.isFlagged ? 'Remove flag' : 'Flag for review'}
 					title={currentResponse.isFlagged ? 'Remove flag' : 'Flag for review'}
 				>

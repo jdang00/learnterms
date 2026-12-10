@@ -19,7 +19,7 @@
 </script>
 
 <!-- Fixed bottom action bar (matches QuizDock floating style) -->
-<div class={DOCK_ISLAND_CLASS}>
+<div class={DOCK_ISLAND_CLASS} data-dock="island">
 	<Button
 		class={dockGlass('outline')}
 		variant="outline"
@@ -35,6 +35,8 @@
 		variant={flagged ? 'solid' : 'soft'}
 		onclick={() => runner.toggleCurrentFlag()}
 		aria-label={flagged ? 'Remove flag' : 'Flag for review'}
+		aria-pressed={flagged}
+		data-command="flag"
 	>
 		<Flag size={18} />
 	</Button>
@@ -91,7 +93,7 @@
 </div>
 
 <!-- Phone dock: same shape as the quiz dock -->
-<div class={DOCK_PHONE_BAR_CLASS}>
+<div class={DOCK_PHONE_BAR_CLASS} data-dock="phone">
 	<div class="flex items-center gap-1 px-2 pt-2" role="toolbar" aria-label="Test controls">
 		<div class="flex min-w-0 flex-1 items-center justify-center gap-1">
 			<Button

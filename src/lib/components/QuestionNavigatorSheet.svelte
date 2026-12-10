@@ -78,7 +78,12 @@
 			aria-label="{title}: tap one to open it"
 		>
 			{#each items as item, index (item.id)}
-				<li>
+				<li
+					data-exam-nav-item
+					data-current={index === currentIndex || undefined}
+					data-answered={item.status !== 'unanswered' || undefined}
+					data-flagged={item.flagged || undefined}
+				>
 					<button
 						type="button"
 						class="relative grid h-11 w-full place-items-center rounded-xl text-sm font-semibold tabular-nums transition-transform active:scale-95 {CELL[
@@ -95,6 +100,7 @@
 						{index + 1}
 						{#if item.flagged}
 							<span
+								data-exam-flag
 								class="absolute -right-0.5 -top-0.5 size-3.5 rounded-full bg-warning ring-2 ring-background"
 								aria-hidden="true"
 							></span>

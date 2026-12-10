@@ -155,6 +155,7 @@
 	<ErrorDisplay error={questions.error} showReload={true} class="mb-4" />
 {:else if currentlySelected}
 	<div
+		data-exam-shell
 		class="flex flex-col lg:flex-row bg-background h-full overflow-hidden lg:p-4 lg:ps-2 lg:gap-8 transition-all duration-500 ease-in-out"
 		transition:slide={{ duration: 400, easing: cubicInOut, axis: 'y' }}
 	>
@@ -163,6 +164,7 @@
 		<QuizMobileHeader {module} {qs} classId={data.classId} {handleSelect} {handleFilterToggle} />
 
 		<div
+			data-exam-main
 			class="w-full lg:flex-1 lg:min-w-0 flex flex-col max-w-full lg:max-w-none overflow-y-auto overscroll-contain grow min-h-0 h-full px-1 md:px-3 lg:px-0 pb-44 md:pb-36 lg:pb-48 relative"
 		>
 			<ResultBanner bind:qs />
@@ -185,7 +187,7 @@
 				</Alert.Root>
 			{/if}
 
-			<div class="hidden lg:block">
+			<div class="hidden lg:block" data-exam-nav-wrap>
 				<QuizNavigation
 					questions={{ data: qs.getFilteredQuestions() }}
 					{handleSelect}

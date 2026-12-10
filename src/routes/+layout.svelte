@@ -119,7 +119,7 @@
 <ClerkProvider
 	publishableKey={PUBLIC_CLERK_PUBLISHABLE_KEY}
 	afterSignOutUrl="/"
-	appearance={{ theme: theme.clerkTheme }}
+	appearance={theme.clerkAppearance}
 >
 	<ConvexAuth initialToken={data?.token ?? null}>
 		<PostHogIdentify />

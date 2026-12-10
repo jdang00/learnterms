@@ -1,0 +1,528 @@
+/*
+ * Examplify theme: LearnTerms dressed as the exam app students sit their real tests in.
+ * Function is untouched; tokens carry most of it, and the rest keys off data-slot and the
+ * data-exam-* / data-quiz-* hooks on the quiz and test screens.
+ *
+ * The look: a slate header with white type, Arial throughout, 4px controls, a column of
+ * numbered circles down the left, pill answer choices, a Tool Kit panel on the right, and a
+ * pale blue footer holding Previous and Next.
+ */
+
+/* html[...] outranks the base :root block, which loads after this file. */
+html[data-theme='examplify'],
+[data-theme='examplify'] {
+	color-scheme: light;
+
+	--background: #ffffff;
+	--foreground: #292d32;
+	--muted: #f2f3f6;
+	--muted-strong: #e3e8ec;
+	--muted-foreground: #5f676e;
+	--card: #ffffff;
+	--card-foreground: #292d32;
+	--popover: #ffffff;
+	--popover-foreground: #292d32;
+	--menu: #ffffff;
+	--line: #d3dae0;
+	--input: #b9c2c9;
+	--grid: #eef1f4;
+
+	--primary: #218eb9;
+	--primary-foreground: #ffffff;
+	--primary-ink: #1a6f92;
+	--secondary: #2c4050;
+	--secondary-foreground: #ffffff;
+	--secondary-ink: #2c4050;
+	--accent: #64badc;
+	--accent-foreground: #0d3446;
+	--accent-ink: #1a6f92;
+	--neutral: #292d32;
+	--neutral-foreground: #ffffff;
+	--neutral-ink: #292d32;
+	--info: #57b0d4;
+	--info-foreground: #0d3446;
+	--info-ink: #1a6f92;
+	--success: #3f9e6a;
+	--success-foreground: #ffffff;
+	--success-ink: #23774a;
+	--warning: #e9a046;
+	--warning-foreground: #3d2604;
+	--warning-ink: #8a5410;
+	--error: #c9463b;
+	--error-foreground: #ffffff;
+	--error-ink: #a5372f;
+	--highlighter: #f5dd22;
+	--highlighter-foreground: #3b3404;
+	--mastered: #2c4050;
+	--mastered-foreground: #ffffff;
+	--mastered-ink: #2c4050;
+	--ring: #64badc;
+
+	--radius: 0.25rem;
+	--radius-sm: 2px;
+	--radius-md: 3px;
+	--radius-xl: 4px;
+	--radius-2xl: 4px;
+	--radius-3xl: 5px;
+	--radius-4xl: 6px;
+	--radius-surface: 4px;
+	--font-ui: Arial, Helvetica, 'Liberation Sans', sans-serif;
+	--font-brand: var(--font-ui);
+
+	/* Exam chrome. */
+	--exam-header: #2c4050;
+	--exam-nav: #f2f3f6;
+	--exam-tool: #f8f9fb;
+	--exam-footer: #d8e7ec;
+	--exam-footer-h: 4.25rem;
+	--exam-nav-w: 5.5rem;
+	--exam-option: #f7f7f7;
+	--exam-option-line: #93999d;
+	--exam-selected: #e3f3fb;
+	--exam-answered: #3e484e;
+	--exam-current: #64badc;
+	--exam-flag: #e9a046;
+
+	scrollbar-color: #a5adb3 transparent;
+}
+
+/* ---------- Type ---------- */
+
+[data-theme='examplify'] :where(.title-page, .title-hero, .font-display) {
+	letter-spacing: 0;
+}
+
+[data-theme='examplify'] .stem-text,
+[data-theme='examplify'] [data-quiz-option] {
+	font-weight: 400;
+}
+
+/* ---------- Controls: square-cornered, flat ---------- */
+
+[data-theme='examplify']
+	[data-slot='button']:is(
+		[data-shape='pill'],
+		[data-shape='rect'],
+		[data-shape='square'],
+		[data-shape='segment-start'],
+		[data-shape='segment-end']
+	),
+[data-theme='examplify'] [data-slot='segmented-control'] > *,
+[data-theme='examplify'] [data-slot='badge'],
+[data-theme='examplify'] [data-slot='select-trigger'] {
+	border-radius: var(--radius-md);
+}
+
+[data-theme='examplify'] [data-slot='segmented-control'] {
+	border-radius: var(--radius);
+	box-shadow: none;
+}
+
+[data-theme='examplify'] [data-slot='button'][data-variant='solid'] {
+	box-shadow: none;
+}
+
+[data-theme='examplify'] [data-slot='card'] {
+	box-shadow: none;
+}
+
+/* Menus read like the Exam Controls list: square, ruled rows. */
+[data-theme='examplify'] :is([data-slot='dropdown-menu-content'], [data-slot='select-content']) {
+	border-radius: var(--radius);
+	padding: 0;
+	background: var(--menu);
+	box-shadow: 0 8px 18px rgb(0 0 0 / 0.14);
+	&::before {
+		backdrop-filter: none;
+	}
+}
+
+[data-theme='examplify'] [data-slot='dropdown-menu-content'] [data-slot$='-item'],
+[data-theme='examplify'] [data-slot='select-content'] [data-slot='select-item'] {
+	border-radius: 0;
+	min-height: 2.5rem;
+	padding-inline: 0.875rem;
+	font-size: 0.8125rem;
+}
+
+[data-theme='examplify'] [data-slot='dropdown-menu-content'] [data-slot$='-item']:not(:last-child) {
+	box-shadow: inset 0 -1px 0 var(--line);
+}
+
+[data-theme='examplify'] :is([data-slot$='-item'][data-highlighted], [data-slot$='-item']:focus) {
+	background: color-mix(in oklab, var(--exam-current) 14%, var(--menu)) !important;
+}
+
+[data-theme='examplify'] :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
+	box-shadow: 0 12px 48px rgb(0 0 0 / 0.28);
+}
+
+/* ---------- Header: the slate exam bar ---------- */
+
+/* Re-scoping the tokens turns every primitive inside into white-on-slate. */
+[data-theme='examplify'] [data-app-header] {
+	--background: var(--exam-header);
+	--foreground: #ffffff;
+	--muted: color-mix(in oklab, #ffffff 10%, var(--exam-header));
+	--muted-foreground: #c6d0d8;
+	--line: rgb(255 255 255 / 0.28);
+	--neutral: #ffffff;
+	--neutral-foreground: var(--exam-header);
+	--primary: #64badc;
+	--primary-ink: #9fd6ec;
+	color-scheme: dark;
+	background: var(--exam-header);
+	color: #ffffff;
+	border-color: transparent;
+	backdrop-filter: none;
+}
+
+[data-theme='examplify'] [data-app-header] .brand-logo {
+	color: #ffffff;
+	font-weight: 600;
+}
+
+[data-theme='examplify'] [data-app-header] .nav-link {
+	color: rgb(255 255 255 / 0.82);
+	border-radius: var(--radius);
+	font-size: 0.8125rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	&:hover,
+	&[aria-current='page'] {
+		color: #ffffff;
+		background: rgb(255 255 255 / 0.1);
+	}
+	&[aria-current='page']::after {
+		display: none;
+	}
+}
+
+/* ---------- Exam screen layout (desktop) ---------- */
+
+@media (width >= 64rem) {
+	/* Tool Kit moves to the right edge; the question owns the left. */
+	[data-theme='examplify'] [data-exam-shell] {
+		gap: 0;
+		padding: 0 0 var(--exam-footer-h);
+	}
+
+	/* Side panels cancel the default gap with a negative margin; there is no gap here. */
+	[data-theme='examplify'] [data-exam-shell] > aside {
+		margin-inline-start: 0;
+	}
+
+	[data-theme='examplify'] [data-exam-toolkit] {
+		order: 3;
+		border-radius: 0;
+		border-width: 0 0 0 1px;
+		background: var(--exam-tool);
+		backdrop-filter: none;
+		box-shadow: none;
+	}
+
+	[data-theme='examplify'] [data-exam-main] {
+		padding: 1.5rem 2rem 6rem calc(var(--exam-nav-w) + 2rem);
+	}
+
+	[data-theme='examplify'] [data-exam-toolbar] {
+		padding-bottom: 0;
+	}
+
+	/* The navigator becomes the numbered column pinned down the left edge. */
+	[data-theme='examplify'] [data-exam-main] > :is([data-exam-nav-wrap], [data-exam-nav]) {
+		position: fixed;
+		z-index: 30;
+		top: 4rem;
+		bottom: var(--exam-footer-h);
+		left: 0;
+		width: var(--exam-nav-w);
+		background: var(--exam-nav);
+		border-right: 1px solid var(--line);
+	}
+
+	[data-theme='examplify'] [data-exam-nav] {
+		flex-direction: column;
+		align-items: center;
+		gap: 1rem;
+		height: 100%;
+		min-height: 0;
+		max-height: none;
+		padding: 1.25rem 0 1.5rem;
+		overflow: hidden auto;
+		border: 0;
+		border-radius: 0;
+		scrollbar-width: thin;
+		& > * {
+			margin: 0 !important;
+		}
+	}
+}
+
+/* ---------- Navigator circles ---------- */
+
+[data-theme='examplify'] [data-exam-nav] [data-exam-nav-item] > [data-slot='button'] {
+	width: 2.75rem;
+	height: 2.75rem;
+	border: 1.5px solid var(--exam-option-line);
+	background: transparent;
+	color: var(--foreground);
+	font-size: 0.8125rem;
+	font-weight: 400;
+	box-shadow: none;
+	--tw-ring-shadow: 0 0 #0000;
+	--tw-ring-offset-shadow: 0 0 #0000;
+}
+
+[data-theme='examplify']
+	[data-exam-nav]
+	[data-exam-nav-item][data-answered]
+	> [data-slot='button'] {
+	border-color: var(--exam-answered);
+	background: var(--exam-answered);
+	color: #ffffff;
+}
+
+/* Current outranks answered: a blue ring on white, whatever its state. */
+[data-theme='examplify']
+	[data-exam-nav-item][data-current][data-current]
+	> :is([data-slot='button'], button) {
+	border: 3px solid var(--exam-current);
+	background: #ffffff;
+	color: var(--foreground);
+	font-weight: 700;
+	--tw-ring-shadow: 0 0 #0000;
+	--tw-ring-offset-shadow: 0 0 #0000;
+	box-shadow: 0 0 0 1px rgb(104 177 201 / 0.27);
+}
+
+/* Flags are the orange pennant on the circle's shoulder. */
+[data-theme='examplify'] [data-exam-nav-item] [data-exam-flag] {
+	inset: -0.45rem -0.55rem auto auto;
+	width: 1.1rem;
+	height: 1.1rem;
+	translate: none;
+	border-radius: 0;
+	background: var(--exam-flag);
+	box-shadow: none;
+	--tw-ring-shadow: 0 0 #0000;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v20H4zM7 3h13l-3.5 5L20 13H7z'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+/* ---------- Answer choices ---------- */
+
+[data-theme='examplify'] [data-quiz-option] {
+	border-radius: 9999px;
+	border-color: var(--exam-option-line);
+	border-width: 1px;
+	background: var(--exam-option);
+	color: var(--foreground);
+	min-height: 3.75rem;
+	transition:
+		background-color 120ms,
+		border-color 120ms,
+		box-shadow 120ms;
+	&:hover:not([data-eliminated]) {
+		border-color: var(--exam-current);
+	}
+}
+
+[data-theme='examplify'] [data-quiz-option][data-selected]:not([data-result]) {
+	border-color: #3499c5;
+	background: var(--exam-selected);
+	box-shadow: inset 0 0 0 1px #3499c5;
+	color: #173d53;
+}
+
+[data-theme='examplify'] [data-quiz-option][data-result='correct'] {
+	border-color: var(--success);
+	box-shadow: inset 0 0 0 1px var(--success);
+}
+
+[data-theme='examplify'] [data-quiz-option][data-result='incorrect'][data-selected] {
+	border-color: var(--error);
+	box-shadow: inset 0 0 0 1px var(--error);
+}
+
+[data-theme='examplify'] [data-quiz-option] [data-slot='checkbox'] {
+	width: 1.25rem;
+	height: 1.25rem;
+	border-radius: 9999px;
+	border: 1.5px solid var(--muted-foreground);
+	background: #ffffff;
+	&[data-state='checked'] {
+		border-color: #3499c5;
+		background: #3499c5;
+		color: #ffffff;
+	}
+}
+
+[data-theme='examplify'] [data-quiz-option] [data-option-letter] {
+	font-weight: 700;
+}
+
+/* The cross-out control sits in its own ruled cell, as in the exam. */
+[data-theme='examplify'] [data-quiz-option] [data-option-eliminate] {
+	border-radius: 0;
+	box-shadow: -1px 0 0 var(--line);
+	color: var(--muted-foreground);
+}
+
+/* ---------- Footer: the pale blue bar with Previous and Next ---------- */
+
+@media (width >= 48rem) {
+	[data-theme='examplify'] [data-dock='island'] {
+		left: 0;
+		right: 0;
+		bottom: 0;
+		width: auto;
+		min-height: var(--exam-footer-h);
+		margin: 0;
+		padding: 0.625rem 1.5rem;
+		justify-content: flex-start;
+		gap: 0.625rem;
+		border-radius: 0;
+		border: 0;
+		border-top: 1px solid var(--line);
+		background: var(--exam-footer);
+		box-shadow: none;
+		backdrop-filter: none;
+		&::before {
+			display: none;
+		}
+	}
+}
+
+[data-theme='examplify'] [data-dock='phone'] {
+	border-radius: 0;
+	background: var(--exam-footer);
+	backdrop-filter: none;
+	box-shadow: none;
+	&::before {
+		display: none;
+	}
+}
+
+[data-theme='examplify'] [data-dock] [data-slot='button'] {
+	background-image: none;
+	box-shadow: none;
+	filter: none;
+	font-weight: 700;
+}
+
+[data-theme='examplify']
+	[data-dock]
+	[data-slot='button']:is([data-variant='outline'], [data-variant='soft'], [data-variant='dash']) {
+	border: 1px solid var(--input);
+	background-color: #ffffff;
+	color: var(--foreground);
+}
+
+[data-theme='examplify']
+	[data-dock]
+	[data-slot='button']:is(
+		[data-variant='outline'],
+		[data-variant='soft'],
+		[data-variant='ghost']
+	):hover:not(:disabled) {
+	border-color: var(--exam-current);
+	background-color: color-mix(in oklab, var(--exam-current) 14%, #ffffff);
+}
+
+/* Flag Question: an outlined pill that turns amber once set. */
+[data-theme='examplify'] [data-slot='button'][data-command='flag'] {
+	border: 2px solid #748591;
+	border-radius: 9999px;
+	background: transparent;
+	color: var(--foreground);
+	&[aria-pressed='true'] {
+		border-color: var(--exam-flag);
+		background: color-mix(in oklab, var(--exam-flag) 18%, transparent);
+		color: #7a4a0c;
+	}
+}
+
+[data-theme='examplify']
+	[data-dock]
+	[data-slot='button']:is(
+		[data-shape='segment-start'],
+		[data-shape='segment-end'],
+		[data-command='previous'],
+		[data-command='next']
+	) {
+	min-width: 8.25rem;
+	height: 2.75rem;
+	padding-inline: 1.75rem;
+	border-radius: 9999px;
+	font-size: 1rem;
+	font-weight: 600;
+	aspect-ratio: auto;
+}
+
+/* Previous and Next sit together at the right end of the bar. */
+[data-theme='examplify']
+	[data-dock='island']
+	:is([data-shape='segment-start'], [data-command='previous']) {
+	margin-inline-start: auto;
+}
+
+[data-theme='examplify'] [data-dock] :is([data-shape='segment-end'], [data-command='next']) {
+	margin-inline-start: 0.75rem;
+}
+
+[data-theme='examplify']
+	[data-dock]
+	[data-slot='button']:is([data-shape='segment-start'], [data-command='previous']) {
+	border: 1px solid var(--muted-foreground);
+	background: transparent;
+	color: var(--foreground);
+}
+
+[data-theme='examplify']
+	[data-dock]
+	[data-slot='button']:is([data-shape='segment-end'], [data-command='next']) {
+	border: 0;
+	background: var(--foreground);
+	color: var(--background);
+	&:hover:not(:disabled) {
+		background: #000000;
+	}
+}
+
+/* Icon-only arrows read as words, as they do in the exam. */
+[data-theme='examplify']
+	[data-dock='island']
+	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
+		[data-shape='segment-start'],
+		[data-command='previous'],
+		[data-shape='segment-end'],
+		[data-command='next']
+	)
+	> svg {
+	display: none;
+}
+
+[data-theme='examplify']
+	[data-dock='island']
+	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
+		[data-shape='segment-start'],
+		[data-command='previous']
+	)::after {
+	content: 'Previous';
+}
+
+[data-theme='examplify']
+	[data-dock='island']
+	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
+		[data-shape='segment-end'],
+		[data-command='next']
+	)::after {
+	content: 'Next';
+}
+
+/* Dividers are just space in the flat bar. */
+[data-theme='examplify'] [data-dock] > span[aria-hidden='true'] {
+	background: var(--line);
+}

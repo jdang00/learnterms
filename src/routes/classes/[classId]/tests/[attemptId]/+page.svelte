@@ -210,6 +210,7 @@
 			</div>
 		{:else}
 			<div
+				data-exam-shell
 				class="flex flex-col lg:flex-row bg-background h-full overflow-hidden lg:p-4 lg:gap-8 transition-all duration-500 ease-in-out"
 				transition:slide={{ duration: 400, easing: cubicInOut, axis: 'y' }}
 			>
@@ -258,9 +259,10 @@
 
 				<!-- Main content area -->
 				<div
+					data-exam-main
 					class="w-full lg:flex-1 lg:min-w-0 flex flex-col max-w-full lg:max-w-none overflow-y-auto overscroll-contain grow min-h-0 h-full px-1 md:px-3 lg:px-0 pb-32 md:pb-36 lg:pb-48 relative"
 				>
-					<div class="hidden justify-end pb-2 lg:flex">
+					<div class="hidden justify-end pb-2 lg:flex" data-exam-toolbar>
 						{#if clerk.user && runner.currentItem}<Button
 								size="sm"
 								variant={sidePanel.current === 'notes' ? 'soft' : 'ghost'}

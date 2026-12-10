@@ -185,7 +185,7 @@
 {/snippet}
 
 {#if phone}
-	<div class={DOCK_PHONE_BAR_CLASS} bind:clientWidth={dockWidth}>
+	<div class={DOCK_PHONE_BAR_CLASS} data-dock="phone" bind:clientWidth={dockWidth}>
 		{#if above}
 			<div class="absolute inset-x-0 bottom-full">{@render above()}</div>
 		{/if}
@@ -311,7 +311,7 @@
 		{/if}
 	</Sheet>
 {:else}
-	<div class={DOCK_ISLAND_CLASS} role="toolbar" aria-label="Quiz controls">
+	<div class={DOCK_ISLAND_CLASS} data-dock="island" role="toolbar" aria-label="Quiz controls">
 		{#if showConfetti}
 			<div class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 z-[65] w-0 h-0">
 				<Confetti />

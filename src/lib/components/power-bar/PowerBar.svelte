@@ -9,7 +9,7 @@
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { Command } from 'bits-ui';
-	import { theme } from '#lib/theme.svelte.js';
+	import { theme, THEME_LABELS, THEME_MODES } from '#lib/theme.svelte.js';
 	import { modifierKeyLabel } from '#lib/utils/platform.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -208,22 +208,16 @@
 			});
 		}
 
-		items.push({
-			id: 'setting:theme:light',
-			title: 'Theme: Light',
-			description: 'Switch interface to light mode',
-			kind: 'setting',
-			searchText: 'theme light mode appearance'.toLowerCase(),
-			onSelect: () => theme.set('light')
-		});
-		items.push({
-			id: 'setting:theme:dark',
-			title: 'Theme: Dark',
-			description: 'Switch interface to dark mode',
-			kind: 'setting',
-			searchText: 'theme dark mode appearance'.toLowerCase(),
-			onSelect: () => theme.set('dark')
-		});
+		for (const mode of THEME_MODES) {
+			items.push({
+				id: `setting:theme:${mode}`,
+				title: `Theme: ${THEME_LABELS[mode]}`,
+				description: `Switch the interface to ${THEME_LABELS[mode]}`,
+				kind: 'setting',
+				searchText: `theme ${mode} mode appearance`,
+				onSelect: () => theme.set(mode)
+			});
+		}
 		items.push({
 			id: 'setting:auto-next',
 			title: `Auto Next: ${autoNextEnabled ? 'On' : 'Off'}`,
@@ -418,7 +412,7 @@
 
 					<PowerBarSettingsSection
 						{searchQuery}
-						isDarkMode={theme.isDark}
+						themeMode={theme.current}
 						{autoNextEnabled}
 						{optionsShuffleEnabled}
 						onSetTheme={(mode) => theme.set(mode)}

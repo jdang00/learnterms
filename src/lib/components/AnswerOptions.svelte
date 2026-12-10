@@ -79,6 +79,14 @@
 				</div>
 			{/if}
 			<label
+				data-quiz-option
+				data-selected={qs.isOptionSelected(option.id) || undefined}
+				data-eliminated={qs.isOptionEliminated(option.id) || undefined}
+				data-result={qs.showSolution
+					? qs.isCorrect(option.id)
+						? 'correct'
+						: 'incorrect'
+					: undefined}
 				class="relative w-full touch-pan-y cursor-pointer rounded-2xl sm:rounded-full flex items-center gap-1.5 text-foreground/60 border-border bg-muted transition-[color,background-color,border-color,translate] duration-200
             {compact ? 'border p-1.5 md:p-2' : 'border-2 p-2 md:p-3'}
             {qs.showSolution
@@ -114,7 +122,9 @@
 						? 'ml-2 md:ml-3 my-2 md:my-3 text-xs md:text-sm'
 						: 'ml-3 md:ml-4 my-3 text-base'}"
 				>
-					<span class="font-semibold mr-2 select-none">{String.fromCharCode(65 + i)}.</span>
+					<span class="font-semibold mr-2 select-none" data-option-letter
+						>{String.fromCharCode(65 + i)}.</span
+					>
 					<!-- eslint-disable svelte/no-at-html-tags -->
 					<span
 						class="{qs.isOptionEliminated(option.id)
@@ -138,6 +148,7 @@
 							onclick={() => handleEliminateOption(option.id)}
 							disabled={qs.showSolution}
 							aria-label="eliminate option {option.id}"
+							data-option-eliminate
 						>
 							<Eye />
 						</Button>

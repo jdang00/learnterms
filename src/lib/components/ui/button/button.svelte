@@ -113,6 +113,8 @@
 		<a
 			bind:this={ref}
 			data-slot="button"
+			data-shape={shape}
+			data-variant={variant}
 			class={classes}
 			href={disabled ? undefined : href}
 			aria-disabled={disabled || loading || undefined}
@@ -129,6 +131,8 @@
 		<button
 			bind:this={ref}
 			data-slot="button"
+			data-shape={shape}
+			data-variant={variant}
 			class={classes}
 			{type}
 			disabled={disabled || loading}

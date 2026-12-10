@@ -12,7 +12,7 @@
 </script>
 
 <!-- Fixed bottom nav bar for review -->
-<div class={DOCK_ISLAND_CLASS}>
+<div class={DOCK_ISLAND_CLASS} data-dock="island">
 	<Button
 		class={dockGlass('soft')}
 		size="sm"

@@ -2,7 +2,7 @@
 	import type { CommandSource, QuizCommand } from './types';
 	import type { DockDisplay } from './layouts';
 	import { ariaShortcutFor, shortcutLabelFor } from './shortcuts';
-	import { dockButtonClass, isPassive, READOUT_CLASS, type DockShape } from './dockStyles';
+	import { dockButtonClass, isPassive, lookFor, READOUT_CLASS, type DockShape } from './dockStyles';
 	import ReadoutContent from './ReadoutContent.svelte';
 	import { cn } from '#lib/utils.js';
 	import { mergeProps } from 'bits-ui';
@@ -41,6 +41,7 @@
 			extraClass
 		)
 	);
+	const resolvedShape = $derived(shape !== 'auto' ? shape : display === 'icon' ? 'circle' : 'pill');
 	const Icon = $derived(active && command.activeIcon ? command.activeIcon : command.icon);
 </script>
 
@@ -64,6 +65,11 @@
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- command hrefs are resolved where the command is created -->
 			<a
 				{...props}
+				data-slot="button"
+				data-shape={resolvedShape}
+				data-command={command.id}
+				data-display={display}
+				data-variant={lookFor(command, active).variant}
 				class={className}
 				href={command.href()}
 				target="_blank"
@@ -78,6 +84,11 @@
 			<button
 				{...mergeProps(props, { onclick: () => command.run(source) })}
 				type="button"
+				data-slot="button"
+				data-shape={resolvedShape}
+				data-command={command.id}
+				data-display={display}
+				data-variant={lookFor(command, active).variant}
 				class={className}
 				disabled={!enabled}
 				aria-label={label}

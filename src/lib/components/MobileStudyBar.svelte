@@ -27,6 +27,7 @@
 </script>
 
 <header
+	data-app-header
 	class="sticky top-0 z-40 shrink-0 border-b border-border/70 bg-background/95 pt-safe backdrop-blur-md lg:hidden"
 >
 	<div class="flex h-14 items-center gap-0.5 px-1">
