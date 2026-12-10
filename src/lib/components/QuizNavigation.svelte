@@ -21,11 +21,12 @@
 				bind:ref={qs.questionButtons[index]}
 				variant="soft"
 				shape="circle"
-				tone={reactiveInteractedQuestions.includes(question._id)
-					? 'accent'
-					: currentlySelected._id === question._id
-						? 'primary'
-						: 'neutral'}
+				tone={reactiveInteractedQuestions.includes(question._id) ? 'accent' : 'neutral'}
+				class={currentlySelected._id === question._id
+					? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+					: ''}
+				aria-current={currentlySelected._id === question._id ? 'step' : undefined}
+				aria-label="Question {index + 1}"
 				onclick={() => handleSelect(question)}>{index + 1}</Button
 			>
 		</div>

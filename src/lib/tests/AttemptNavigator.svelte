@@ -34,8 +34,10 @@
 			{/if}
 			<Button
 				bind:ref={questionButtons[index]}
-				variant={current || answered ? 'soft' : 'outline'}
-				tone={current ? 'primary' : answered ? 'accent' : 'neutral'}
+				variant={answered ? 'soft' : 'outline'}
+				tone={answered ? 'accent' : 'neutral'}
+				class={current ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}
+				aria-current={current ? 'step' : undefined}
 				shape="circle"
 				size="md"
 				onclick={() => runner.jumpToQuestion(index)}

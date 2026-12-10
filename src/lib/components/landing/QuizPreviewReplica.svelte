@@ -484,14 +484,12 @@
 							></Badge>
 						{/if}
 						<Button
-							variant={current._id === question._id || interacted.includes(question._id)
-								? 'soft'
-								: 'outline'}
-							tone={current._id === question._id
-								? 'primary'
-								: interacted.includes(question._id)
-									? 'accent'
-									: 'neutral'}
+							variant={interacted.includes(question._id) ? 'soft' : 'outline'}
+							tone={interacted.includes(question._id) ? 'accent' : 'neutral'}
+							class={current._id === question._id
+								? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+								: ''}
+							aria-current={current._id === question._id ? 'step' : undefined}
 							shape="circle"
 							onclick={() => select(index)}>{index + 1}</Button
 						>
