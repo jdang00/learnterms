@@ -3,11 +3,12 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { authCuratorMutation, authCuratorQuery } from '../authQueries';
 import { requireClassStaff } from '../access';
+import { hasPro } from '../polar';
 import { listQuestionMedia } from '../questionMediaAccess';
 import { MODULE_QUESTION_READ_LIMIT } from '../questions/shared';
 import { defaultPrintSettings } from '../../lib/print/settings';
 import { getRationale } from '../../lib/utils/rationale';
-import { MAX_PRINT_QUESTIONS, printSettingsValidator } from './validators';
+import { MAX_PRINT_QUESTIONS, MAX_VERSIONS, printSettingsValidator } from './validators';
 
 async function requireDocument(
 	ctx: (QueryCtx | MutationCtx) & { user: Doc<'users'> },
@@ -17,6 +18,10 @@ async function requireDocument(
 	if (!document) throw new Error('Print document not found');
 	const classDoc = await requireClassStaff(ctx, document.classId);
 	return { document, classDoc };
+}
+
+async function requirePro(ctx: (QueryCtx | MutationCtx) & { user: Doc<'users'> }) {
+	if (!(await hasPro(ctx, ctx.user))) throw new Error('Printing is a Pro feature');
 }
 
 async function liveQuestion(ctx: QueryCtx, questionId: Id<'question'>, classId: Id<'class'>) {
@@ -49,6 +54,7 @@ export const get = authCuratorQuery({
 	args: { documentId: v.id('printDocuments') },
 	handler: async (ctx, { documentId }) => {
 		const { document, classDoc } = await requireDocument(ctx, documentId);
+		await requirePro(ctx);
 		const questions = [];
 		let missing = 0;
 		for (const questionId of document.questionIds) {
@@ -97,6 +103,7 @@ export const create = authCuratorMutation({
 	args: { classId: v.id('class'), moduleIds: v.array(v.id('module')), title: v.string() },
 	handler: async (ctx, { classId, moduleIds, title }) => {
 		const classDoc = await requireClassStaff(ctx, classId);
+		await requirePro(ctx);
 		if (moduleIds.length === 0 || moduleIds.length > 100) throw new Error('Choose 1–100 modules');
 		const modules = [];
 		for (const moduleId of new Set(moduleIds)) {
@@ -152,7 +159,8 @@ export const update = authCuratorMutation({
 				dateLine: settings.dateLine.slice(0, 80),
 				instructions: settings.instructions.slice(0, 2000),
 				points: Math.min(100, Math.max(0, Math.round(settings.points * 2) / 2)),
-				responseLines: Math.min(30, Math.max(0, Math.round(settings.responseLines)))
+				responseLines: Math.min(30, Math.max(0, Math.round(settings.responseLines))),
+				versions: Math.min(MAX_VERSIONS, Math.max(1, Math.round(settings.versions ?? 1)))
 			};
 		}
 		if (questionIds) {

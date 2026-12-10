@@ -47,6 +47,7 @@
 	const subscriptionQuery = $derived(data.subscription);
 	const isPro = $derived(
 		subscriptionQuery.data?.isPro ||
+			subscriptionQuery.data?.role === 'dev' ||
 			subscriptionQuery.data?.subscription?.status === 'active' ||
 			subscriptionQuery.data?.subscription?.status === 'trialing'
 	);
@@ -228,6 +229,12 @@
 	async function handleExport(format: ExportFormat) {
 		if (isExporting || !exportModuleItem) return;
 
+		if (!isPro) {
+			alert('Question export is a Pro feature. Upgrade to Pro to export questions.');
+			closeExportModal();
+			return;
+		}
+
 		if (format === 'pdf') {
 			isExporting = true;
 			try {
@@ -243,13 +250,6 @@
 			} finally {
 				isExporting = false;
 			}
-			return;
-		}
-
-		// Check Pro status before allowing export
-		if (!isPro) {
-			alert('Question export is a Pro feature. Upgrade to Pro to export questions.');
-			closeExportModal();
 			return;
 		}
 
@@ -319,6 +319,9 @@
 				>
 					<Printer size={16} />
 					<span class="hidden sm:inline">Print</span>
+					{#if !isPro}
+						<Badge variant="solid" tone="primary" size="xs">Pro</Badge>
+					{/if}
 				</Button>
 				{#if admin}
 					<Button

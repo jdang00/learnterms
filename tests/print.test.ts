@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { paginate } from '#lib/print/paginate.js';
 import { keySummary, letter, toPrintItem, type SourceQuestion } from '#lib/print/questions.js';
 import { mainBlocks } from '#lib/print/layout.js';
-import { defaultPrintSettings } from '#lib/print/settings.js';
+import { defaultPrintSettings, printFileName } from '#lib/print/settings.js';
+import { canShuffleChoices, versionItems } from '#lib/print/versions.js';
 
 const block = (id: string, height: number, keepWithNext = false) => ({ id, height, keepWithNext });
 
@@ -128,5 +129,69 @@ describe('blocks', () => {
 			'q:head',
 			'q:rationale'
 		]);
+	});
+});
+
+describe('versions', () => {
+	const options = ['One', 'Two', 'Three', 'Four', 'Five'].map((text, i) => ({
+		id: String.fromCharCode(97 + i),
+		text
+	}));
+	const items = Array.from({ length: 12 }, (_, i) =>
+		toPrintItem(question({ _id: `q${i}`, options }), i)
+	);
+	const signature = (list: typeof items) =>
+		list.map((item) => `${item.id}:${item.choices.map((choice) => choice.id).join('')}`);
+
+	test('version A keeps the saved order', () => {
+		expect(versionItems(items, 0, 'doc', true)).toBe(items);
+	});
+
+	test('other versions shuffle deterministically and renumber', () => {
+		const b = versionItems(items, 1, 'doc', true);
+		expect(signature(b)).toEqual(signature(versionItems(items, 1, 'doc', true)));
+		expect(signature(b)).not.toEqual(signature(items));
+		expect(signature(b)).not.toEqual(signature(versionItems(items, 2, 'doc', true)));
+		expect(b.map((item) => item.number)).toEqual(items.map((_, i) => i + 1));
+		for (const item of b) {
+			expect(item.choices.map((choice) => choice.letter)).toEqual(['A', 'B', 'C', 'D', 'E']);
+			expect(item.choices.find((choice) => choice.correct)?.id).toBe('b');
+		}
+	});
+
+	test('choices stay put when shuffling is off', () => {
+		for (const item of versionItems(items, 1, 'doc', false)) {
+			expect(item.choices.map((choice) => choice.id).join('')).toBe('abcde');
+		}
+	});
+
+	test('anchored choices and true/false never shuffle', () => {
+		const anchored = toPrintItem(
+			question({ options: [...options.slice(0, 3), { id: 'z', text: 'All of the above' }] }),
+			0
+		);
+		const both = toPrintItem(
+			question({ options: [...options.slice(0, 2), { id: 'z', text: 'A and B' }] }),
+			0
+		);
+		const trueFalse = toPrintItem(
+			question({
+				type: 'true_false',
+				options: [
+					{ id: 'a', text: 'True' },
+					{ id: 'b', text: 'False' }
+				],
+				correctAnswers: ['a']
+			}),
+			0
+		);
+		expect(canShuffleChoices(items[0])).toBe(true);
+		expect([anchored, both, trueFalse].map(canShuffleChoices)).toEqual([false, false, false]);
+	});
+
+	test('file names carry the version and view', () => {
+		expect(printFileName('Midterm', 'test', 'B')).toBe('Midterm – Version B');
+		expect(printFileName('Midterm', 'key', 'B')).toBe('Midterm – Version B – Answer key');
+		expect(printFileName(' ', 'study')).toBe('Questions – Study guide');
 	});
 });

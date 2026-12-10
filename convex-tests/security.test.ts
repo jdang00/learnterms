@@ -488,8 +488,8 @@ test('module activity is staff-only and scoped to the cohort', async () => {
 	).rejects.toThrow();
 });
 
-test('print documents are staff-only, cohort-scoped and cannot pull in foreign questions', async () => {
-	const { t, student, outside, curator, ids } = await setup();
+test('print documents are Pro, staff-only, cohort-scoped and cannot pull in foreign questions', async () => {
+	const { t, student, outside, curator, dev, ids } = await setup();
 	const create = (caller: typeof curator) =>
 		caller.mutation(api.print.documents.create, {
 			classId: ids.classId,
@@ -497,16 +497,19 @@ test('print documents are staff-only, cohort-scoped and cannot pull in foreign q
 			title: 'Midterm'
 		});
 	for (const caller of [t, student, outside]) await expect(create(caller)).rejects.toThrow();
-	const documentId = await create(curator);
+	await expect(create(curator)).rejects.toThrow('Printing is a Pro feature');
+	const documentId = await create(dev);
 
-	const reads = [
-		(caller: typeof curator) => caller.query(api.print.documents.list, { classId: ids.classId }),
-		(caller: typeof curator) => caller.query(api.print.documents.get, { documentId })
-	];
-	for (const read of reads) {
-		for (const caller of [t, student, outside]) await expect(read(caller)).rejects.toThrow();
-		await expect(read(curator)).resolves.toBeDefined();
+	const list = (caller: typeof curator) =>
+		caller.query(api.print.documents.list, { classId: ids.classId });
+	const get = (caller: typeof curator) => caller.query(api.print.documents.get, { documentId });
+	for (const caller of [t, student, outside]) {
+		await expect(list(caller)).rejects.toThrow();
+		await expect(get(caller)).rejects.toThrow();
 	}
+	await expect(list(curator)).resolves.toHaveLength(1);
+	await expect(get(curator)).rejects.toThrow('Printing is a Pro feature');
+	await expect(get(dev)).resolves.toBeDefined();
 	for (const caller of [t, student, outside]) {
 		await expect(
 			caller.mutation(api.print.documents.update, { documentId, title: 'Injected' })
@@ -545,7 +548,7 @@ test('print documents are staff-only, cohort-scoped and cannot pull in foreign q
 		})
 	).rejects.toThrow('Questions can only be reordered or removed');
 	await expect(
-		curator.mutation(api.print.documents.create, {
+		dev.mutation(api.print.documents.create, {
 			classId: ids.classId,
 			moduleIds: [
 				ids.moduleId,
@@ -555,7 +558,7 @@ test('print documents are staff-only, cohort-scoped and cannot pull in foreign q
 		})
 	).rejects.toThrow('Module not found');
 
-	const printed = await curator.query(api.print.documents.get, { documentId });
+	const printed = await dev.query(api.print.documents.get, { documentId });
 	expect(printed.questions.map((question) => question._id)).toEqual([ids.questionId]);
 	await curator.mutation(api.print.documents.remove, { documentId });
 });

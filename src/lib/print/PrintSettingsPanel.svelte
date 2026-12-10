@@ -10,6 +10,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { responseText } from '#lib/utils/freeResponse.js';
 	import { PAPER, type PrintSettings } from './settings.js';
+	import { MAX_VERSIONS } from './versions.js';
 	import type { PrintStudioState } from './printStudio.svelte.js';
 
 	let { studio }: { studio: PrintStudioState } = $props();
@@ -133,6 +134,32 @@
 		)}
 	</section>
 
+	{#if studio.mode !== 'study'}
+		<section class="space-y-3">
+			<h2 class="label-caps text-muted-foreground">Versions</h2>
+			{@render segmented(
+				'versions',
+				'Versions',
+				String(studio.versionCount),
+				Array.from({ length: MAX_VERSIONS }, (_, i) => ({
+					value: String(i + 1),
+					label: String(i + 1)
+				})),
+				(value) => studio.setSetting('versions', Number(value))
+			)}
+			{#if studio.versionCount > 1}
+				<div class="flex items-center justify-between gap-3">
+					<Label for="print-shuffleChoices" class="font-normal">Shuffle choices</Label>
+					<Switch
+						id="print-shuffleChoices"
+						checked={s.shuffleChoices ?? true}
+						onCheckedChange={(checked) => studio.setSetting('shuffleChoices', checked)}
+					/>
+				</div>
+			{/if}
+		</section>
+	{/if}
+
 	<section class="space-y-3">
 		<h2 class="label-caps text-muted-foreground">Content</h2>
 		{#if studio.mode !== 'study'}
@@ -171,10 +198,10 @@
 
 	<section class="space-y-2">
 		<h2 class="label-caps text-muted-foreground">
-			Questions <span class="tabular-nums">{studio.items.length}</span>
+			Questions <span class="tabular-nums">{studio.baseItems.length}</span>
 		</h2>
 		<ol class="space-y-0.5">
-			{#each studio.items as item, index (item.id)}
+			{#each studio.baseItems as item, index (item.id)}
 				<li class="group flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-muted">
 					<span class="w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground"
 						>{item.number}</span
@@ -198,7 +225,7 @@
 							size="xs"
 							shape="circle"
 							tooltip="Move down"
-							disabled={index === studio.items.length - 1}
+							disabled={index === studio.baseItems.length - 1}
 							onclick={() => studio.moveQuestion(item.id, 1)}><ArrowDown /></Button
 						>
 						<Button
@@ -207,7 +234,7 @@
 							size="xs"
 							shape="circle"
 							tooltip="Remove"
-							disabled={studio.items.length === 1}
+							disabled={studio.baseItems.length === 1}
 							onclick={() => studio.removeQuestion(item.id)}><X /></Button
 						>
 					</div>

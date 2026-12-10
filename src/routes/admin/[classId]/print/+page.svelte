@@ -21,6 +21,8 @@
 	const client = useConvexClient();
 	const classId = $derived(data.classId as Id<'class'>);
 	const documents = $derived(data.documents);
+	const subscription = $derived(data.subscription.data);
+	const pro = $derived(subscription?.isPro || subscription?.role === 'dev');
 	let creating = $state(false);
 
 	function formatDate(timestamp: number) {
@@ -49,11 +51,23 @@
 	>
 	<div class="mb-6 flex items-center justify-between gap-4">
 		<h1 class="title-page">Print</h1>
-		<Button onclick={() => (creating = true)}><Plus />New</Button>
+		{#if pro}<Button onclick={() => (creating = true)}><Plus />New</Button>{/if}
 	</div>
 
-	{#if documents.isLoading}
+	{#if documents.isLoading || data.subscription.isLoading}
 		<LoadingState label="Loading…" />
+	{:else if !pro}
+		<Empty.Root class="surface-dashed py-14">
+			<Empty.Header>
+				<Empty.Media variant="icon" class="size-14 bg-primary/10 text-primary-ink [&_svg]:size-6"
+					><Printer /></Empty.Media
+				>
+				<Empty.Title>Printing is part of Curator Pro</Empty.Title>
+			</Empty.Header>
+			<Empty.Content>
+				<Button size="sm" href={resolve('/pricing')}>See plans</Button>
+			</Empty.Content>
+		</Empty.Root>
 	{:else if !documents.data?.length}
 		<Empty.Root class="surface-dashed py-14">
 			<Empty.Header>

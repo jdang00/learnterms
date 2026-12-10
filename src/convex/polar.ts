@@ -3,7 +3,7 @@ import { api, components } from './_generated/api';
 import { query } from './_generated/server';
 import { requireIdentity, requireUserRead } from './access';
 import type { QueryCtx } from './_generated/server';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { v } from 'convex/values';
 
 // User query for Polar component - must be defined BEFORE polar client
@@ -59,6 +59,18 @@ export const {
 	generateCustomerPortalUrl
 } = polar.api();
 
+type Subscription = Awaited<ReturnType<typeof polar.getCurrentSubscription>>;
+
+function isProSubscription(subscription: Subscription) {
+	return subscription?.status === 'active' || subscription?.status === 'trialing';
+}
+
+/** Curator Pro: an active or trialing subscription. Developers always have it. */
+export async function hasPro(ctx: Pick<QueryCtx, 'runQuery'>, user: Doc<'users'>) {
+	if (user.role === 'dev') return true;
+	return isProSubscription(await polar.getCurrentSubscription(ctx, { userId: user._id }));
+}
+
 // Helper to get current user with subscription
 const getCurrentUserInternal = async (ctx: QueryCtx) => {
 	const identity = await ctx.auth.getUserIdentity();
@@ -80,7 +92,7 @@ const getCurrentUserInternal = async (ctx: QueryCtx) => {
 	});
 
 	// Only check subscription status - plan field is deprecated
-	const isPro = subscription?.status === 'active' || subscription?.status === 'trialing';
+	const isPro = isProSubscription(subscription);
 
 	return {
 		...user,
@@ -111,7 +123,7 @@ export const getUserWithSubscriptionById = query({
 			userId: user._id
 		});
 
-		const isPro = subscription?.status === 'active' || subscription?.status === 'trialing';
+		const isPro = isProSubscription(subscription);
 
 		return {
 			...user,
@@ -138,7 +150,7 @@ export const getUserWithSubscriptionByClerkId = query({
 			userId: user._id
 		});
 
-		const isPro = subscription?.status === 'active' || subscription?.status === 'trialing';
+		const isPro = isProSubscription(subscription);
 
 		return {
 			...user,

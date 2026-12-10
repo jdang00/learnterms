@@ -11,6 +11,7 @@
 	import PrintSettingsPanel from './PrintSettingsPanel.svelte';
 	import { PAPER, PRINT_MODES, type PrintMode } from './settings.js';
 	import type { PrintStudioState } from './printStudio.svelte.js';
+	import { versionLabel } from './versions.js';
 
 	let { studio }: { studio: PrintStudioState } = $props();
 
@@ -65,6 +66,19 @@
 			options={modeOptions}
 			onValueChange={(value) => (studio.mode = value as PrintMode)}
 		/>
+		{#if studio.versionCount > 1 && studio.mode !== 'study'}
+			<SegmentedControl
+				aria-label="Version"
+				activeVariant="raised"
+				track="muted"
+				value={String(studio.activeVersion)}
+				options={Array.from({ length: studio.versionCount }, (_, i) => ({
+					value: String(i),
+					label: versionLabel(i)
+				}))}
+				onValueChange={(value) => (studio.version = Number(value))}
+			/>
+		{/if}
 		<Button
 			onclick={() => void studio.print()}
 			disabled={!studio.pageCount}
@@ -124,6 +138,7 @@
 						settings={studio.settings}
 						mode={studio.mode}
 						title={studio.title}
+						version={studio.versionName}
 						{scale}
 						bind:pageCount={studio.pageCount}
 					/>

@@ -26,7 +26,9 @@ export function defaultPrintSettings(subtitle = ''): PrintSettings {
 		findings: true,
 		rationales: true,
 		answerSheet: false,
-		responseLines: 6
+		responseLines: 6,
+		versions: 1,
+		shuffleChoices: true
 	};
 }
 
@@ -59,7 +61,9 @@ export function contentBox(settings: Pick<PrintSettings, 'paper' | 'columns'>) {
 	};
 }
 
-export function printFileName(title: string, mode: PrintMode) {
-	const base = title.trim() || 'Questions';
-	return mode === 'test' ? base : `${base} – ${PRINT_MODES[mode]}`;
+export function printFileName(title: string, mode: PrintMode, version: string | null = null) {
+	const parts = [title.trim() || 'Questions'];
+	if (version) parts.push(`Version ${version}`);
+	if (mode !== 'test') parts.push(PRINT_MODES[mode]);
+	return parts.join(' – ');
 }

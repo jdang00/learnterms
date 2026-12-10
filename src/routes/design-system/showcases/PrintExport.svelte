@@ -21,6 +21,7 @@
 	import { SegmentedControl } from '#lib/components/ui/segmented-control/index.js';
 	import PrintPages from '#lib/print/PrintPages.svelte';
 	import { PRINT_MODES, type PrintMode, type PrintSettings } from '#lib/print/settings.js';
+	import { versionItems } from '#lib/print/versions.js';
 	import ShowcaseSection from '../ShowcaseSection.svelte';
 	import { printItems, printSettings } from './printFixtures';
 
@@ -28,6 +29,7 @@
 	let width = $state(0);
 	const settings = $derived({ ...printSettings, columns, answerSheet: true });
 	const scale = $derived(Math.min(0.75, (width - 32) / 816));
+	const versionB = versionItems(printItems, 1, 'showcase', true);
 </script>
 
 <div class="mb-6" bind:clientWidth={width}>
@@ -58,3 +60,18 @@
 		</div>
 	</ShowcaseSection>
 {/each}
+
+<ShowcaseSection title="Version B">
+	<div class="surface-muted flex justify-center py-6">
+		{#if width}
+			<PrintPages
+				items={versionB}
+				{settings}
+				mode="test"
+				title="Ocular Disease Midterm"
+				version="B"
+				{scale}
+			/>
+		{/if}
+	</div>
+</ShowcaseSection>

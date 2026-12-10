@@ -22,6 +22,7 @@
 		settings,
 		mode,
 		title,
+		version = null,
 		scale = 1,
 		pageCount = $bindable(0)
 	}: {
@@ -29,6 +30,8 @@
 		settings: PrintSettings;
 		mode: PrintMode;
 		title: string;
+		/** "B" when the document prints several versions. */
+		version?: string | null;
 		scale?: number;
 		pageCount?: number;
 	} = $props();
@@ -114,11 +117,11 @@
 		style="position: absolute; left: -100000px; top: 0; visibility: hidden; pointer-events: none"
 	>
 		<div style:width="{box.width}px" use:measure={'title'}>
-			<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} />
+			<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} {version} />
 		</div>
 		{#if sheetFlow.length}
 			<div style:width="{sheetBox.width}px" use:measure={'sheetTitle'}>
-				<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} sheet />
+				<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} {version} sheet />
 			</div>
 		{/if}
 		{#each flow as block (block.id)}
@@ -154,9 +157,16 @@
 					style:padding="{PAGE_MARGIN.top}px {PAGE_MARGIN.x}px {PAGE_MARGIN.bottom + FOOTER}px"
 				>
 					{#if page.title}
-						<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} />
+						<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} {version} />
 					{:else if page.sheetTitle}
-						<PrintTitleBlock {title} {settings} {mode} questionCount={items.length} sheet />
+						<PrintTitleBlock
+							{title}
+							{settings}
+							{mode}
+							questionCount={items.length}
+							{version}
+							sheet
+						/>
 					{/if}
 					<div
 						class="paper-columns"
@@ -179,7 +189,8 @@
 						style:bottom="{PAGE_MARGIN.bottom - 8}px"
 					>
 						<span>
-							{title}{#if mode === 'key'}<span class="paper-key-label">&nbsp;&nbsp;Answer key</span
+							{title}{#if version}&nbsp;&nbsp;·&nbsp;&nbsp;Version {version}{/if}{#if mode === 'key'}<span
+									class="paper-key-label">&nbsp;&nbsp;Answer key</span
 								>{:else if mode === 'study'}&nbsp;&nbsp;·&nbsp;&nbsp;Study guide{/if}
 						</span>
 						<span>{index + 1} / {pages.length}</span>

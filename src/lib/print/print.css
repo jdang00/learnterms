@@ -400,6 +400,11 @@
 	color: var(--paper-ink-2);
 }
 
+.paper-stamp[data-neutral] {
+	border-color: var(--paper-ink);
+	color: var(--paper-ink);
+}
+
 .paper-stamp {
 	flex-shrink: 0;
 	border: 1.5px solid var(--paper-key);

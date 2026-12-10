@@ -4,6 +4,7 @@ import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { getErrorText } from '#lib/utils/errorHandling.js';
 import { toPrintItem } from './questions.js';
+import { versionItems, versionLabel } from './versions.js';
 import { printFileName, type PrintMode, type PrintSettings } from './settings.js';
 
 export type PrintDocumentData = FunctionReturnType<typeof api.print.documents.get>;
@@ -16,6 +17,8 @@ export class PrintStudioState {
 	settings = $state<PrintSettings>() as PrintSettings;
 	questionIds = $state<Id<'question'>[]>([]);
 	mode = $state<PrintMode>('test');
+	/** 0 is version A, the saved order. */
+	version = $state(0);
 	pageCount = $state(0);
 	saveError = $state<string | null>(null);
 	saving = $state(false);
@@ -44,7 +47,8 @@ export class PrintStudioState {
 		return this.#source() ?? null;
 	}
 
-	items = $derived.by(() => {
+	/** Questions in the saved order. */
+	baseItems = $derived.by(() => {
 		const byId = Object.fromEntries(
 			(this.data?.questions ?? []).map((question) => [question._id, question])
 		);
@@ -53,6 +57,28 @@ export class PrintStudioState {
 			.filter((question) => question !== undefined)
 			.map(toPrintItem);
 	});
+
+	versionCount = $derived(this.settings.versions ?? 1);
+
+	/** The version being shown; study guides always use the saved order. */
+	activeVersion = $derived(
+		this.mode === 'study' ? 0 : Math.min(this.version, this.versionCount - 1)
+	);
+
+	/** Questions as the current version prints them. */
+	items = $derived.by(() =>
+		versionItems(
+			this.baseItems,
+			this.activeVersion,
+			this.#documentId,
+			this.settings.shuffleChoices ?? true
+		)
+	);
+
+	/** "B" when there are several versions, otherwise null. */
+	versionName = $derived(
+		this.versionCount > 1 && this.mode !== 'study' ? versionLabel(this.activeVersion) : null
+	);
 
 	setSetting<K extends keyof PrintSettings>(key: K, value: PrintSettings[K]) {
 		this.settings[key] = value;
@@ -110,7 +136,7 @@ export class PrintStudioState {
 		await this.flush();
 		const previous = document.title;
 		// Browsers name the saved PDF after the page title.
-		document.title = printFileName(this.title, this.mode);
+		document.title = printFileName(this.title, this.mode, this.versionName);
 		window.addEventListener('afterprint', () => (document.title = previous), { once: true });
 		window.print();
 		void this.#client

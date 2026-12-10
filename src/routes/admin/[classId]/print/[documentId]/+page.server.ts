@@ -11,10 +11,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		const document = await convexLoad(api.print.documents.get, {
 			documentId: params.documentId as Id<'printDocuments'>
 		});
-		if (!document.data || document.data.classId !== params.classId) redirect(307, '/admin');
+		if (!document.data || document.data.classId !== params.classId)
+			redirect(307, `/admin/${params.classId}/print`);
 		return { document };
 	} catch (error) {
 		if (isRedirect(error)) throw error;
-		redirect(307, '/admin');
+		redirect(307, `/admin/${params.classId}/print`);
 	}
 };

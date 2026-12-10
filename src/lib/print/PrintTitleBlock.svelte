@@ -6,12 +6,15 @@
 		settings,
 		mode,
 		questionCount,
+		version = null,
 		sheet = false
 	}: {
 		title: string;
 		settings: PrintSettings;
 		mode: PrintMode;
 		questionCount: number;
+		/** "B" when the document prints several versions. */
+		version?: string | null;
 		/** The answer sheet's own first page. */
 		sheet?: boolean;
 	} = $props();
@@ -40,7 +43,13 @@
 					.join('  ·  ')}
 			</div>
 		</div>
-		{#if mode === 'key'}<span class="paper-stamp">Answer key</span>{/if}
+		{#if mode === 'key' || version}
+			<span class="paper-stamp" data-neutral={mode === 'key' ? undefined : ''}>
+				{[mode === 'key' ? 'Answer key' : '', version ? `Version ${version}` : '']
+					.filter(Boolean)
+					.join('  ·  ')}
+			</span>
+		{/if}
 	</div>
 	<div style="margin-top: 0.9em; border-top: 1.5px solid var(--paper-ink)"></div>
 	{#if fields}

@@ -16,10 +16,14 @@ export const printSettingsValidator = v.object({
 	findings: v.boolean(),
 	rationales: v.boolean(),
 	answerSheet: v.boolean(),
-	responseLines: v.number()
+	responseLines: v.number(),
+	// Optional: documents saved before A/B versions have neither.
+	versions: v.optional(v.number()),
+	shuffleChoices: v.optional(v.boolean())
 });
 
 export const MAX_PRINT_QUESTIONS = 300;
+export const MAX_VERSIONS = 4;
 
 export const printDocumentsTable = defineTable({
 	classId: v.id('class'),

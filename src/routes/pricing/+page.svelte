@@ -72,7 +72,7 @@
 		'Everything in Curator',
 		'Source-grounded Question Studio (beta)',
 		'RAG document indexing',
-		'Export questions (TXT, CSV, JSON)',
+		'Export questions (PDF, TXT, CSV, JSON)',
 		'Advanced cohort analytics',
 		'Priority processing'
 	];
@@ -311,7 +311,7 @@
 				</div>
 				<div>
 					<dt class="font-medium">Export questions</dt>
-					<dd class="text-sm text-foreground/60">TXT, CSV, JSON</dd>
+					<dd class="text-sm text-foreground/60">PDF, TXT, CSV, JSON</dd>
 				</div>
 				<div>
 					<dt class="font-medium">Source review</dt>
