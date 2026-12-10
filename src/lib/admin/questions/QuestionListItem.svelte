@@ -40,6 +40,11 @@
 	const typeSize = $derived(isMobile ? 'text-[9px]' : 'text-[10px]');
 	const dotSize = $derived(isMobile ? 'w-1.5 h-1.5' : 'w-2 h-2');
 	const iconSize = $derived(isMobile ? 10 : 12);
+
+	let row = $state<HTMLDivElement>();
+	$effect(() => {
+		if (isHighlighted) row?.scrollIntoView({ block: 'nearest' });
+	});
 </script>
 
 {#if reorderMode}
@@ -66,11 +71,13 @@
 {:else}
 	<!-- Normal view: full question item with selection -->
 	<div
+		bind:this={row}
 		role="button"
 		tabindex="0"
+		aria-current={isHighlighted ? 'true' : undefined}
 		class="px-3 py-2.5 rounded-2xl transition-all cursor-pointer
 			{isHighlighted
-			? 'bg-primary/8 border border-primary/30 hover:bg-primary/12'
+			? 'border border-primary bg-primary/12 ring-1 ring-primary shadow-sm'
 			: 'border border-border/60 bg-background hover:bg-muted/40 hover:border-border'}
 			{isRecentlyAdded ? 'bg-success/5' : ''}"
 		onclick={onSelect}
@@ -86,7 +93,11 @@
 			/>
 			<div class="flex-1 min-w-0">
 				<div class="flex items-center {isMobile ? 'gap-1.5' : 'gap-2'} mb-1">
-					<span class="text-xs font-medium text-foreground/50">#{index + 1}</span>
+					<span
+						class="text-xs {isHighlighted
+							? 'font-semibold text-primary-ink'
+							: 'font-medium text-foreground/50'}">#{index + 1}</span
+					>
 					<span
 						class="{typeSize} {isMobile
 							? 'px-1'
