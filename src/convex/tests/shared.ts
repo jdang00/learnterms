@@ -134,15 +134,18 @@ export async function getModuleTagsForClass(
 	return { tagsByModuleId, tagCollections };
 }
 
-export async function getEligibleQuestionsForAttempt(
+type QuestionPoolParams = {
+	userId: Id<'users'>;
+	classId: Id<'class'>;
+	moduleIds: Id<'module'>[];
+	sourceFilter: SourceFilter;
+	questionTypes?: string[];
+};
+
+/** Published questions in the chosen modules and formats, before the source filter. */
+export async function getTypedQuestionsForAttempt(
 	ctx: ConvexCtx,
-	params: {
-		userId: Id<'users'>;
-		classId: Id<'class'>;
-		moduleIds: Id<'module'>[];
-		sourceFilter: SourceFilter;
-		questionTypes?: string[];
-	}
+	params: Omit<QuestionPoolParams, 'userId' | 'sourceFilter'>
 ): Promise<{
 	questions: Doc<'question'>[];
 	modulesById: Map<Id<'module'>, Doc<'module'>>;
@@ -181,29 +184,47 @@ export async function getEligibleQuestionsForAttempt(
 		questions = questions.filter((q) => normalizedTypeSet.has(normalizeQuestionType(q.type)));
 	}
 
-	if (params.sourceFilter === 'all') {
-		return { questions, modulesById: moduleMap };
-	}
+	return { questions, modulesById: moduleMap };
+}
 
+export async function getProgressByQuestionId(
+	ctx: ConvexCtx,
+	userId: Id<'users'>,
+	classId: Id<'class'>
+): Promise<Map<Id<'question'>, Doc<'userProgress'>>> {
 	const progress = (await ctx.db
 		.query('userProgress')
-		.withIndex('by_user_class', (q) => q.eq('userId', params.userId).eq('classId', params.classId))
+		.withIndex('by_user_class', (q) => q.eq('userId', userId).eq('classId', classId))
 		.collect()) as Doc<'userProgress'>[];
+	return new Map(progress.map((p) => [p.questionId, p]));
+}
 
-	const progressByQuestionId = new Map<Id<'question'>, Doc<'userProgress'>>(
-		progress.map((p) => [p.questionId, p])
-	);
+export function matchesSourceFilter(
+	question: Doc<'question'>,
+	progressByQuestionId: Map<Id<'question'>, Doc<'userProgress'>>,
+	sourceFilter: SourceFilter
+): boolean {
+	if (sourceFilter === 'all') return true;
+	const record = progressByQuestionId.get(question._id);
+	if (sourceFilter === 'flagged') return record?.isFlagged === true;
+	return !record || !hasInteraction(record);
+}
 
-	if (params.sourceFilter === 'flagged') {
-		questions = questions.filter(
-			(question) => progressByQuestionId.get(question._id)?.isFlagged === true
-		);
-	} else if (params.sourceFilter === 'incomplete') {
-		questions = questions.filter((question) => {
-			const record = progressByQuestionId.get(question._id);
-			return !record || !hasInteraction(record);
-		});
-	}
+export async function getEligibleQuestionsForAttempt(
+	ctx: ConvexCtx,
+	params: QuestionPoolParams
+): Promise<{
+	questions: Doc<'question'>[];
+	modulesById: Map<Id<'module'>, Doc<'module'>>;
+}> {
+	const { questions, modulesById } = await getTypedQuestionsForAttempt(ctx, params);
+	if (params.sourceFilter === 'all') return { questions, modulesById };
 
-	return { questions, modulesById: moduleMap };
+	const progressByQuestionId = await getProgressByQuestionId(ctx, params.userId, params.classId);
+	return {
+		questions: questions.filter((question) =>
+			matchesSourceFilter(question, progressByQuestionId, params.sourceFilter)
+		),
+		modulesById
+	};
 }

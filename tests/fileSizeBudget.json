@@ -16,7 +16,6 @@
 	"src/routes/admin/library/+page.svelte": 846,
 	"src/routes/admin/question-studio/+page.svelte": 862,
 	"src/routes/classes/[classId]/modules/[moduleId]/states.svelte.ts": 879,
-	"src/routes/classes/[classId]/tests/new/+page.svelte": 775,
 	"src/routes/cohort/+page.svelte": 736,
 	"src/routes/tools/grade-calculator/+page.svelte": 633
 }
