@@ -15,7 +15,8 @@
 		<script>
 			// Apply the saved theme before first paint; theme.init() takes over after hydration.
 			try {
-				const saved = localStorage.getItem('theme');
+				let saved = localStorage.getItem('theme');
+				if (saved === 'examplify') saved = 'examhard';
 				if (saved) document.documentElement.setAttribute('data-theme', saved);
 			} catch {}
 		</script>

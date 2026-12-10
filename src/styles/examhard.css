@@ -1,5 +1,5 @@
 /*
- * Examplify theme: LearnTerms dressed as the exam app students sit their real tests in.
+ * ExamHard theme: LearnTerms dressed as the exam app students sit their real tests in.
  * Function is untouched; tokens carry most of it, and the rest keys off data-slot and the
  * data-exam-* / data-quiz-* hooks on the quiz and test screens.
  *
@@ -9,8 +9,8 @@
  */
 
 /* html[...] outranks the base :root block, which loads after this file. */
-html[data-theme='examplify'],
-[data-theme='examplify'] {
+html[data-theme='examhard'],
+[data-theme='examhard'] {
 	color-scheme: light;
 
 	--background: #ffffff;
@@ -88,18 +88,18 @@ html[data-theme='examplify'],
 
 /* ---------- Type ---------- */
 
-[data-theme='examplify'] :where(.title-page, .title-hero, .font-display) {
+[data-theme='examhard'] :where(.title-page, .title-hero, .font-display) {
 	letter-spacing: 0;
 }
 
-[data-theme='examplify'] .stem-text,
-[data-theme='examplify'] [data-quiz-option] {
+[data-theme='examhard'] .stem-text,
+[data-theme='examhard'] [data-quiz-option] {
 	font-weight: 400;
 }
 
 /* ---------- Controls: square-cornered, flat ---------- */
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-shape]:is(
 		[data-shape='pill'],
 		[data-shape='rect'],
@@ -107,32 +107,32 @@ html[data-theme='examplify'],
 		[data-shape='segment-start'],
 		[data-shape='segment-end']
 	),
-[data-theme='examplify'] [data-slot='segmented-control'] > *,
-[data-theme='examplify'] [data-slot='badge'],
-[data-theme='examplify'] [data-slot='select-trigger'] {
+[data-theme='examhard'] [data-slot='segmented-control'] > *,
+[data-theme='examhard'] [data-slot='badge'],
+[data-theme='examhard'] [data-slot='select-trigger'] {
 	border-radius: var(--radius-md);
 }
 
 /* Hand-built pill groups that wrap pill buttons square off with them. */
-[data-theme='examplify'] .rounded-full:has(> [data-shape='pill']) {
+[data-theme='examhard'] .rounded-full:has(> [data-shape='pill']) {
 	border-radius: var(--radius);
 }
 
-[data-theme='examplify'] [data-slot='segmented-control'] {
+[data-theme='examhard'] [data-slot='segmented-control'] {
 	border-radius: var(--radius);
 	box-shadow: none;
 }
 
-[data-theme='examplify'] [data-slot='button'][data-variant='solid'] {
+[data-theme='examhard'] [data-slot='button'][data-variant='solid'] {
 	box-shadow: none;
 }
 
-[data-theme='examplify'] [data-slot='card'] {
+[data-theme='examhard'] [data-slot='card'] {
 	box-shadow: none;
 }
 
 /* Menus read like the Exam Controls list: square, ruled rows. */
-[data-theme='examplify'] :is([data-slot='dropdown-menu-content'], [data-slot='select-content']) {
+[data-theme='examhard'] :is([data-slot='dropdown-menu-content'], [data-slot='select-content']) {
 	border-radius: var(--radius);
 	padding: 0;
 	background: var(--menu);
@@ -142,30 +142,30 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify'] [data-slot='dropdown-menu-content'] [data-slot$='-item'],
-[data-theme='examplify'] [data-slot='select-content'] [data-slot='select-item'] {
+[data-theme='examhard'] [data-slot='dropdown-menu-content'] [data-slot$='-item'],
+[data-theme='examhard'] [data-slot='select-content'] [data-slot='select-item'] {
 	border-radius: 0;
 	min-height: 2.5rem;
 	padding-inline: 0.875rem;
 	font-size: 0.8125rem;
 }
 
-[data-theme='examplify'] [data-slot='dropdown-menu-content'] [data-slot$='-item']:not(:last-child) {
+[data-theme='examhard'] [data-slot='dropdown-menu-content'] [data-slot$='-item']:not(:last-child) {
 	box-shadow: inset 0 -1px 0 var(--line);
 }
 
-[data-theme='examplify'] :is([data-slot$='-item'][data-highlighted], [data-slot$='-item']:focus) {
+[data-theme='examhard'] :is([data-slot$='-item'][data-highlighted], [data-slot$='-item']:focus) {
 	background: color-mix(in oklab, var(--exam-current) 14%, var(--menu)) !important;
 }
 
-[data-theme='examplify'] :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
+[data-theme='examhard'] :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
 	box-shadow: 0 12px 48px rgb(0 0 0 / 0.28);
 }
 
 /* ---------- Header: the slate exam bar ---------- */
 
 /* Re-scoping the tokens turns every primitive inside into white-on-slate. */
-[data-theme='examplify'] [data-app-header] {
+[data-theme='examhard'] [data-app-header] {
 	--background: var(--exam-header);
 	--foreground: #ffffff;
 	--muted: color-mix(in oklab, #ffffff 10%, var(--exam-header));
@@ -182,12 +182,12 @@ html[data-theme='examplify'],
 	backdrop-filter: none;
 }
 
-[data-theme='examplify'] [data-app-header] .brand-logo {
+[data-theme='examhard'] [data-app-header] .brand-logo {
 	color: #ffffff;
 	font-weight: 600;
 }
 
-[data-theme='examplify'] [data-app-header] .nav-link {
+[data-theme='examhard'] [data-app-header] .nav-link {
 	color: rgb(255 255 255 / 0.82);
 	border-radius: var(--radius);
 	font-size: 0.8125rem;
@@ -208,17 +208,17 @@ html[data-theme='examplify'],
 
 @media (width >= 64rem) {
 	/* Tool Kit moves to the right edge; the question owns the left. */
-	[data-theme='examplify'] [data-exam-shell] {
+	[data-theme='examhard'] [data-exam-shell] {
 		gap: 0;
 		padding: 0 0 var(--exam-footer-h);
 	}
 
 	/* Side panels cancel the default gap with a negative margin; there is no gap here. */
-	[data-theme='examplify'] [data-exam-shell] > aside {
+	[data-theme='examhard'] [data-exam-shell] > aside {
 		margin-inline-start: 0;
 	}
 
-	[data-theme='examplify'] [data-exam-toolkit] {
+	[data-theme='examhard'] [data-exam-toolkit] {
 		order: 3;
 		border-radius: 0;
 		border-width: 0 0 0 1px;
@@ -227,16 +227,16 @@ html[data-theme='examplify'],
 		box-shadow: none;
 	}
 
-	[data-theme='examplify'] [data-exam-main] {
+	[data-theme='examhard'] [data-exam-main] {
 		padding: 1.5rem 2rem 6rem calc(var(--exam-nav-w) + 2rem);
 	}
 
-	[data-theme='examplify'] [data-exam-toolbar] {
+	[data-theme='examhard'] [data-exam-toolbar] {
 		padding-bottom: 0;
 	}
 
 	/* The navigator becomes the numbered column pinned down the left edge. */
-	[data-theme='examplify'] [data-exam-main] > :is([data-exam-nav-wrap], [data-exam-nav]) {
+	[data-theme='examhard'] [data-exam-main] > :is([data-exam-nav-wrap], [data-exam-nav]) {
 		position: fixed;
 		z-index: 30;
 		top: 4rem;
@@ -247,7 +247,7 @@ html[data-theme='examplify'],
 		border-right: 1px solid var(--line);
 	}
 
-	[data-theme='examplify'] [data-exam-nav] {
+	[data-theme='examhard'] [data-exam-nav] {
 		flex-direction: column;
 		align-items: center;
 		gap: 1rem;
@@ -267,7 +267,7 @@ html[data-theme='examplify'],
 
 /* ---------- Navigator circles ---------- */
 
-[data-theme='examplify'] [data-exam-nav] [data-exam-nav-item] > [data-slot='button'] {
+[data-theme='examhard'] [data-exam-nav] [data-exam-nav-item] > [data-slot='button'] {
 	width: 2.75rem;
 	height: 2.75rem;
 	border: 1.5px solid var(--exam-option-line);
@@ -280,30 +280,27 @@ html[data-theme='examplify'],
 	--tw-ring-offset-shadow: 0 0 #0000;
 }
 
-[data-theme='examplify']
-	[data-exam-nav]
-	[data-exam-nav-item][data-answered]
-	> [data-slot='button'] {
+[data-theme='examhard'] [data-exam-nav] [data-exam-nav-item][data-answered] > [data-slot='button'] {
 	border-color: var(--exam-answered);
 	background: var(--exam-answered);
 	color: #ffffff;
 }
 
 /* Review: graded circles keep their green and red. */
-[data-theme='examplify'] [data-exam-nav-item][data-result='correct'] > [data-slot='button'] {
+[data-theme='examhard'] [data-exam-nav-item][data-result='correct'] > [data-slot='button'] {
 	border-color: var(--success);
 	background: color-mix(in oklab, var(--success) 14%, #ffffff);
 	color: var(--success-ink);
 }
 
-[data-theme='examplify'] [data-exam-nav-item][data-result='incorrect'] > [data-slot='button'] {
+[data-theme='examhard'] [data-exam-nav-item][data-result='incorrect'] > [data-slot='button'] {
 	border-color: var(--error);
 	background: color-mix(in oklab, var(--error) 12%, #ffffff);
 	color: var(--error-ink);
 }
 
 /* Current outranks answered: a blue ring on white, whatever its state. */
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-exam-nav-item][data-current][data-current]
 	> :is([data-slot='button'], button) {
 	border: 3px solid var(--exam-current);
@@ -316,7 +313,7 @@ html[data-theme='examplify'],
 }
 
 /* Flags are the orange pennant on the circle's shoulder. */
-[data-theme='examplify'] [data-exam-nav-item] [data-exam-flag] {
+[data-theme='examhard'] [data-exam-nav-item] [data-exam-flag] {
 	inset: -0.45rem -0.55rem auto auto;
 	width: 1.1rem;
 	height: 1.1rem;
@@ -331,7 +328,7 @@ html[data-theme='examplify'],
 
 /* ---------- Answer choices ---------- */
 
-[data-theme='examplify'] [data-quiz-option] {
+[data-theme='examhard'] [data-quiz-option] {
 	border-radius: 9999px;
 	border-color: var(--exam-option-line);
 	border-width: 1px;
@@ -347,7 +344,7 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify'] [data-quiz-option][data-selected]:not([data-result]) {
+[data-theme='examhard'] [data-quiz-option][data-selected]:not([data-result]) {
 	border-color: #3499c5;
 	background: var(--exam-selected);
 	box-shadow: inset 0 0 0 1px #3499c5;
@@ -356,13 +353,13 @@ html[data-theme='examplify'],
 
 /* Revealed answers match Light and Dark: green on correct, red on the rest.
    An auto-reveal keeps only the green flash from AnswerOptions. */
-[data-theme='examplify'] [data-quiz-option][data-result='correct']:not([data-reveal='auto']) {
+[data-theme='examhard'] [data-quiz-option][data-result='correct']:not([data-reveal='auto']) {
 	border-color: var(--success);
 	background: color-mix(in oklab, var(--success) 9%, var(--exam-option));
 	box-shadow: inset 0 0 0 1px var(--success);
 }
 
-[data-theme='examplify'] [data-quiz-option][data-result='incorrect']:not([data-reveal='auto']) {
+[data-theme='examhard'] [data-quiz-option][data-result='incorrect']:not([data-reveal='auto']) {
 	border-color: var(--error);
 	box-shadow: inset 0 0 0 1px var(--error);
 	&[data-selected] {
@@ -370,7 +367,7 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify'] [data-quiz-option] [data-slot='checkbox'] {
+[data-theme='examhard'] [data-quiz-option] [data-slot='checkbox'] {
 	width: 1.25rem;
 	height: 1.25rem;
 	border-radius: 9999px;
@@ -383,12 +380,12 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify'] [data-quiz-option] [data-option-letter] {
+[data-theme='examhard'] [data-quiz-option] [data-option-letter] {
 	font-weight: 700;
 }
 
 /* The cross-out control sits in its own ruled cell, as in the exam. */
-[data-theme='examplify'] [data-quiz-option] [data-option-eliminate] {
+[data-theme='examhard'] [data-quiz-option] [data-option-eliminate] {
 	border-radius: 0;
 	box-shadow: -1px 0 0 var(--line);
 	color: var(--muted-foreground);
@@ -397,7 +394,7 @@ html[data-theme='examplify'],
 /* ---------- Footer: the pale blue bar with Previous and Next ---------- */
 
 @media (width >= 48rem) {
-	[data-theme='examplify'] [data-dock='island'] {
+	[data-theme='examhard'] [data-dock='island'] {
 		left: 0;
 		right: 0;
 		bottom: 0;
@@ -419,7 +416,7 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify'] [data-dock='phone'] {
+[data-theme='examhard'] [data-dock='phone'] {
 	border-radius: 0;
 	background: var(--exam-footer);
 	backdrop-filter: none;
@@ -429,14 +426,14 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify'] [data-dock] [data-slot='button'] {
+[data-theme='examhard'] [data-dock] [data-slot='button'] {
 	background-image: none;
 	box-shadow: none;
 	filter: none;
 	font-weight: 700;
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock]
 	[data-slot='button']:is([data-variant='outline'], [data-variant='soft'], [data-variant='dash']) {
 	border: 1px solid var(--input);
@@ -444,7 +441,7 @@ html[data-theme='examplify'],
 	color: var(--foreground);
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock]
 	[data-slot='button']:is(
 		[data-variant='outline'],
@@ -456,7 +453,7 @@ html[data-theme='examplify'],
 }
 
 /* Flag Question: an outlined pill that turns amber once set. */
-[data-theme='examplify'] [data-slot='button'][data-command='flag'] {
+[data-theme='examhard'] [data-slot='button'][data-command='flag'] {
 	border: 2px solid #748591;
 	border-radius: 9999px;
 	background: transparent;
@@ -468,7 +465,7 @@ html[data-theme='examplify'],
 	}
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock]
 	[data-slot='button']:is(
 		[data-shape='segment-start'],
@@ -486,17 +483,17 @@ html[data-theme='examplify'],
 }
 
 /* Previous and Next sit together at the right end of the bar. */
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock='island']
 	:is([data-shape='segment-start'], [data-command='previous']) {
 	margin-inline-start: auto;
 }
 
-[data-theme='examplify'] [data-dock] :is([data-shape='segment-end'], [data-command='next']) {
+[data-theme='examhard'] [data-dock] :is([data-shape='segment-end'], [data-command='next']) {
 	margin-inline-start: 0.75rem;
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock]
 	[data-slot='button']:is([data-shape='segment-start'], [data-command='previous']) {
 	border: 1px solid var(--muted-foreground);
@@ -504,7 +501,7 @@ html[data-theme='examplify'],
 	color: var(--foreground);
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock]
 	[data-slot='button']:is([data-shape='segment-end'], [data-command='next']) {
 	border: 0;
@@ -516,7 +513,7 @@ html[data-theme='examplify'],
 }
 
 /* Icon-only arrows read as words, as they do in the exam. */
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock='island']
 	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
 		[data-shape='segment-start'],
@@ -528,7 +525,7 @@ html[data-theme='examplify'],
 	display: none;
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock='island']
 	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
 		[data-shape='segment-start'],
@@ -537,7 +534,7 @@ html[data-theme='examplify'],
 	content: 'Previous';
 }
 
-[data-theme='examplify']
+[data-theme='examhard']
 	[data-dock='island']
 	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
 		[data-shape='segment-end'],
@@ -547,6 +544,6 @@ html[data-theme='examplify'],
 }
 
 /* Dividers are just space in the flat bar. */
-[data-theme='examplify'] [data-dock] > span[aria-hidden='true'] {
+[data-theme='examhard'] [data-dock] > span[aria-hidden='true'] {
 	background: var(--line);
 }

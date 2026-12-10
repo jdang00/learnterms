@@ -35,7 +35,15 @@
 
 	const showTheme = $derived.by(() => {
 		const query = searchQuery.trim().toLowerCase();
-		return matchesQuery(query, ['theme', 'light', 'dark', 'examplify', 'mode', 'appearance']);
+		return matchesQuery(query, [
+			'theme',
+			'light',
+			'dark',
+			'examhard',
+			'exam hard',
+			'mode',
+			'appearance'
+		]);
 	});
 
 	const themeOptions = THEME_MODES.map((mode) => ({

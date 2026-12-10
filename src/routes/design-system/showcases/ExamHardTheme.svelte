@@ -2,12 +2,12 @@
 	import type { ShowcaseMeta } from '../showcases';
 
 	export const meta: ShowcaseMeta = {
-		title: 'Examplify theme',
+		title: 'ExamHard theme',
 		summary:
-			'Third theme mode that restyles quiz and test surfaces after the Examplify exam client.',
+			'Third theme mode that restyles quiz and test surfaces after the exam client students test in.',
 		updated: '2026-12-09',
 		sources: [
-			'src/styles/examplify.css',
+			'src/styles/examhard.css',
 			'src/lib/theme.svelte.ts',
 			'src/lib/components/ThemeToggle.svelte',
 			'src/lib/components/AnswerOptions.svelte',
@@ -86,12 +86,12 @@
 
 <ShowcaseSection
 	title="Theme picker"
-	note="Light, Dark and Examplify; the choice persists per device."
+	note="Light, Dark and ExamHard; the choice persists per device."
 >
 	<ThemeToggle />
 </ShowcaseSection>
 
-<div data-theme="examplify" class="space-y-10 bg-background text-foreground">
+<div data-theme="examhard" class="space-y-10 bg-background text-foreground">
 	<ShowcaseSection
 		title="Answer options"
 		note="Pill rows; selection tints blue, crossed-out rows dim."

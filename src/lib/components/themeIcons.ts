@@ -7,5 +7,5 @@ import type { ThemeMode } from '#lib/theme.svelte.js';
 export const THEME_ICONS: Record<ThemeMode, LucideIcon> = {
 	light: Sun,
 	dark: Moon,
-	examplify: ClipboardCheck
+	examhard: ClipboardCheck
 };

@@ -2,7 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
 @import '@fontsource-variable/space-grotesk';
-@import './styles/examplify.css';
+@import './styles/examhard.css';
 
 @plugin "@tailwindcss/typography";
 
