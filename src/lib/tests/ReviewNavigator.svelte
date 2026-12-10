@@ -74,6 +74,7 @@
 {:else}
 	<!-- Horizontal question navigator -->
 	<div
+		data-exam-nav
 		class="flex flex-row w-full overflow-x-auto overflow-y-hidden whitespace-nowrap space-x-4 relative items-center border border-border px-6 py-3 rounded-4xl h-20 min-h-20 max-h-20 flex-none"
 	>
 		{#each review.filteredReviewEntries as entry, idx (entry.item._id)}
@@ -81,9 +82,15 @@
 			{@const isCorrect = item.score?.isCorrect === true}
 			{@const unanswered = isUnansweredItem(item)}
 			{@const navSelected = idx === review.selectedIndex}
-			<div class="relative inline-flex">
+			<div
+				class="relative inline-flex"
+				data-exam-nav-item
+				data-current={navSelected || undefined}
+				data-result={unanswered ? undefined : isCorrect ? 'correct' : 'incorrect'}
+			>
 				{#if item.response?.isFlagged}
 					<span
+						data-exam-flag
 						class="absolute start-0 top-0 z-[1] inline-block size-2.5 rounded-full bg-warning -translate-x-1/4 -translate-y-1/4"
 					></span>
 				{/if}

@@ -87,6 +87,7 @@
 						? 'correct'
 						: 'incorrect'
 					: undefined}
+				data-reveal={qs.showSolution && qs.solutionAutoRevealed ? 'auto' : undefined}
 				class="relative w-full touch-pan-y cursor-pointer rounded-2xl sm:rounded-full flex items-center gap-1.5 text-foreground/60 border-border bg-muted transition-[color,background-color,border-color,translate] duration-200
             {compact ? 'border p-1.5 md:p-2' : 'border-2 p-2 md:p-3'}
             {qs.showSolution || qs.isOptionEliminated(option.id) ? '' : 'hover:border-primary/60'}

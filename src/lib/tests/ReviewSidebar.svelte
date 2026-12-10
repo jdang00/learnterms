@@ -26,6 +26,7 @@
 </script>
 
 <div
+	data-exam-toolkit
 	class="hidden lg:flex lg:flex-col relative overflow-y-auto overflow-x-hidden border border-border rounded-4xl p-3 px-4 transition-all duration-200 ease-out bg-background/80 backdrop-blur-md shadow-lg shrink-0 h-full
 	{hidden ? 'w-[72px]' : 'w-[min(22rem,30vw)] xl:w-[min(24rem,28vw)]'}"
 >

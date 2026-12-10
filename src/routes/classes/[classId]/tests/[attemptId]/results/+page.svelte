@@ -48,6 +48,7 @@
 		{:else}
 			<!-- Review view - matches free study module layout -->
 			<div
+				data-exam-shell
 				class="flex flex-col md:flex-col lg:flex-row bg-background h-full overflow-hidden p-2 md:p-3 lg:p-4 gap-3 sm:gap-4 lg:gap-8 transition-all duration-500 ease-in-out"
 				transition:slide={{ duration: 400, easing: cubicInOut, axis: 'y' }}
 			>
@@ -65,6 +66,7 @@
 
 				<!-- Main review content -->
 				<div
+					data-exam-main
 					class="w-full lg:flex-1 lg:min-w-0 flex flex-col max-w-full lg:max-w-none overflow-y-auto grow min-h-0 h-full pb-24 sm:pb-36 lg:pb-48 relative"
 				>
 					<ReviewNavigator {review} />

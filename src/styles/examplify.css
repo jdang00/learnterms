@@ -100,7 +100,7 @@ html[data-theme='examplify'],
 /* ---------- Controls: square-cornered, flat ---------- */
 
 [data-theme='examplify']
-	[data-slot='button']:is(
+	[data-shape]:is(
 		[data-shape='pill'],
 		[data-shape='rect'],
 		[data-shape='square'],
@@ -111,6 +111,11 @@ html[data-theme='examplify'],
 [data-theme='examplify'] [data-slot='badge'],
 [data-theme='examplify'] [data-slot='select-trigger'] {
 	border-radius: var(--radius-md);
+}
+
+/* Hand-built pill groups that wrap pill buttons square off with them. */
+[data-theme='examplify'] .rounded-full:has(> [data-shape='pill']) {
+	border-radius: var(--radius);
 }
 
 [data-theme='examplify'] [data-slot='segmented-control'] {
@@ -284,6 +289,19 @@ html[data-theme='examplify'],
 	color: #ffffff;
 }
 
+/* Review: graded circles keep their green and red. */
+[data-theme='examplify'] [data-exam-nav-item][data-result='correct'] > [data-slot='button'] {
+	border-color: var(--success);
+	background: color-mix(in oklab, var(--success) 14%, #ffffff);
+	color: var(--success-ink);
+}
+
+[data-theme='examplify'] [data-exam-nav-item][data-result='incorrect'] > [data-slot='button'] {
+	border-color: var(--error);
+	background: color-mix(in oklab, var(--error) 12%, #ffffff);
+	color: var(--error-ink);
+}
+
 /* Current outranks answered: a blue ring on white, whatever its state. */
 [data-theme='examplify']
 	[data-exam-nav-item][data-current][data-current]
@@ -336,14 +354,20 @@ html[data-theme='examplify'],
 	color: #173d53;
 }
 
-[data-theme='examplify'] [data-quiz-option][data-result='correct'] {
+/* Revealed answers match Light and Dark: green on correct, red on the rest.
+   An auto-reveal keeps only the green flash from AnswerOptions. */
+[data-theme='examplify'] [data-quiz-option][data-result='correct']:not([data-reveal='auto']) {
 	border-color: var(--success);
+	background: color-mix(in oklab, var(--success) 9%, var(--exam-option));
 	box-shadow: inset 0 0 0 1px var(--success);
 }
 
-[data-theme='examplify'] [data-quiz-option][data-result='incorrect'][data-selected] {
+[data-theme='examplify'] [data-quiz-option][data-result='incorrect']:not([data-reveal='auto']) {
 	border-color: var(--error);
 	box-shadow: inset 0 0 0 1px var(--error);
+	&[data-selected] {
+		background: color-mix(in oklab, var(--error) 8%, var(--exam-option));
+	}
 }
 
 [data-theme='examplify'] [data-quiz-option] [data-slot='checkbox'] {
