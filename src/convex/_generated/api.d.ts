@@ -116,6 +116,7 @@ import type * as questionStudio_questionTypes from "../questionStudio/questionTy
 import type * as questionStudio_reconcile from "../questionStudio/reconcile.js";
 import type * as questionStudio_retry from "../questionStudio/retry.js";
 import type * as questionStudio_review from "../questionStudio/review.js";
+import type * as questionStudio_revisions from "../questionStudio/revisions.js";
 import type * as questionStudio_revisit from "../questionStudio/revisit.js";
 import type * as questionStudio_runtime from "../questionStudio/runtime.js";
 import type * as questionStudio_saving from "../questionStudio/saving.js";
@@ -278,6 +279,7 @@ declare const fullApi: ApiFromModules<{
   "questionStudio/reconcile": typeof questionStudio_reconcile;
   "questionStudio/retry": typeof questionStudio_retry;
   "questionStudio/review": typeof questionStudio_review;
+  "questionStudio/revisions": typeof questionStudio_revisions;
   "questionStudio/revisit": typeof questionStudio_revisit;
   "questionStudio/runtime": typeof questionStudio_runtime;
   "questionStudio/saving": typeof questionStudio_saving;

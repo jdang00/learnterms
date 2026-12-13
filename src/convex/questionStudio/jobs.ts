@@ -1,6 +1,7 @@
 import { isSavedMapForSource } from './topicMaps';
 import { omit } from 'convex-helpers';
-import { beginProduction, scopeValidator } from './workflow';
+import { beginProduction } from './workflow';
+import { scopeValidator } from './validators';
 import {
 	MAX_OPEN_PER_MODULE,
 	MAX_OPEN_PER_CREATOR,

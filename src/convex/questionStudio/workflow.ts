@@ -1,12 +1,18 @@
 import { start, WorkflowManager, vWorkflowId, vResultValidator } from '@convex-dev/workflow';
-import { v, type Infer } from 'convex/values';
+import { getConvexSize, v, type Infer } from 'convex/values';
 import { components, internal } from '../_generated/api';
-import type { Doc } from '../_generated/dataModel';
-import { internalMutation, type MutationCtx } from '../_generated/server';
+import type { Doc, Id } from '../_generated/dataModel';
+import {
+	internalMutation,
+	internalQuery,
+	type MutationCtx,
+	type QueryCtx
+} from '../_generated/server';
 import { assertJobBinding } from './access';
 import { findUserByClerkId } from '../access';
 import { validateCounts } from './planning';
-import { assertAnthropicKey, MAX_QUESTIONS_PER_MODULE, topicInputValidator } from './shared';
+import { assertAnthropicKey, MAX_QUESTIONS_PER_MODULE } from './shared';
+import { scopeValidator } from './validators';
 import { questionStudioRateLimiter } from './runtime';
 import { MAX_ROUNDS, runDuration } from './coverage';
 import { finishProduction } from './completion';
@@ -14,21 +20,15 @@ import { cleanPlainText } from './text';
 import { questionTypes, runBudget } from './questionTypes';
 import { HARNESS_VERSION } from './quality';
 
-export const scopeValidator = v.object({
-	topics: v.array(topicInputValidator),
-	focusNotes: v.optional(v.string()),
-	startPage: v.optional(v.number()),
-	endPage: v.optional(v.number())
-});
 const workflow = new WorkflowManager(components.studioWorkflow, {
 	workpoolOptions: { maxParallelism: 9, retryActionsByDefault: false }
 });
 const jobArgs = { jobId: v.id('questionStudioJobs'), clerkUserId: v.string() };
 export const generate = workflow
-	.define({ args: { ...jobArgs, scope: scopeValidator }, returns: v.null() })
-	.handler(async (step, { scope, ...args }): Promise<null> => {
+	.define({ args: jobArgs, returns: v.null() })
+	.handler(async (step, args): Promise<null> => {
 		const api = internal.questionStudio;
-		await step.runAction(api.workers.prepare, { ...args, scope }, { retry: false });
+		await step.runAction(api.workers.prepare, args, { retry: false });
 		for (let i = 0; i <= MAX_ROUNDS; i++) {
 			const workers: number[] = await step.runMutation(api.production.nextWave, {
 				jobId: args.jobId,
@@ -53,12 +53,25 @@ export const generate = workflow
 			if (i === 0 || i === 1)
 				await step.runAction(
 					api.workers.prepare,
-					{ ...args, scope, refresh: true, early: i === 0 },
+					{ ...args, refresh: true, early: i === 0 },
 					{ retry: false }
 				);
 		}
 		return null;
 	});
+
+function jobInput(ctx: QueryCtx, jobId: Id<'questionStudioJobs'>) {
+	return ctx.db
+		.query('questionStudioJobInputs')
+		.withIndex('by_jobId', (q) => q.eq('jobId', jobId))
+		.unique();
+}
+
+export const readInput = internalQuery({
+	args: { jobId: jobArgs.jobId },
+	returns: v.union(scopeValidator, v.null()),
+	handler: async (ctx, { jobId }) => (await jobInput(ctx, jobId))?.scope ?? null
+});
 
 export async function beginProduction(
 	ctx: MutationCtx,
@@ -69,7 +82,7 @@ export async function beginProduction(
 	assertAnthropicKey();
 	const { topics } = scope;
 	if (job.sourceMode !== 'pages' && !topics.length) throw Error('Select at least one topic');
-	if (topics.length > 150 || JSON.stringify(topics).length > 240000)
+	if (topics.length > 150 || getConvexSize(topics) > 512_000)
 		throw Error('Select a smaller set of topics.');
 	const module = await ctx.db.get(job.moduleId);
 	if (
@@ -95,10 +108,12 @@ export async function beginProduction(
 	});
 	const jobId = job._id;
 	const focus = cleanPlainText(scope.focusNotes ?? '', 1800);
+	// Keep large topic maps out of the workflow journal, including repeat planning steps.
+	await ctx.db.insert('questionStudioJobInputs', { jobId, scope: { ...scope, focusNotes: focus } });
 	const workflowId = await start(
 		ctx,
 		internal.questionStudio.workflow.generate,
-		{ jobId, clerkUserId, scope: { ...scope, focusNotes: focus } },
+		{ jobId, clerkUserId },
 		{
 			onComplete: internal.questionStudio.workflow.onComplete,
 			context: { jobId },
@@ -188,6 +203,20 @@ export const onComplete = internalMutation({
 					: 'The workflow stopped early. Check activity and retry the missing questions.';
 			await finishProduction(ctx, job, reason);
 		}
+		if (job?.production?.workflowId === workflowId) {
+			const input = await jobInput(ctx, context.jobId);
+			if (input) await ctx.db.delete(input._id);
+		}
+		await ctx.scheduler.runAfter(0, internal.questionStudio.workflow.cleanHistory, { workflowId });
+		return null;
+	}
+});
+
+export const cleanHistory = internalMutation({
+	args: { workflowId: vWorkflowId },
+	returns: v.null(),
+	handler: async (ctx, { workflowId }) => {
+		await workflow.cleanup(ctx, workflowId);
 		return null;
 	}
 });

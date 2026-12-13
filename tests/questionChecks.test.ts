@@ -120,3 +120,16 @@ test('a result and the same result with a qualifier cannot both be choices', () 
 		false
 	);
 });
+
+test('a qualifier on every wrong option is also an answer cue', () => {
+	const options = [
+		'At any time',
+		'Only at onset',
+		'During recovery alone',
+		'Only late in the course'
+	];
+	expect(itemWritingIssues({ ...item, options }).join(' ')).toContain('singles out');
+	expect(
+		itemWritingIssues({ ...item, options: ['Early', 'Middle', 'Late', 'During recovery alone'] })
+	).toEqual([]);
+});

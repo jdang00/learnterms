@@ -8,6 +8,7 @@ import {
 } from '../src/convex/questionStudio/editorial';
 import type { CandidateQuestion } from '../src/convex/questionStudio/shared';
 import type { QualityCaller } from '../src/convex/questionStudio/quality';
+import { checkedRevisions } from '../src/convex/questionStudio/revisions';
 import { solverChoices } from '../src/convex/questionStudio/solution';
 
 const quote = 'Power in diopters equals the reciprocal of the focal length in meters.';
@@ -143,4 +144,121 @@ test('a bad edit never reaches proof', async () => {
 		return response({ decisions: [decision] });
 	});
 	expect(calls).toBe(0);
+});
+
+const patch = {
+	id: item.topicId,
+	stem: 'A lens has a focal length of 0.5 m. What is its power?',
+	rivals: ['1 D', '4 D', '0.5 D'],
+	rationale: replacement
+};
+const fixed = {
+	...item,
+	stem: patch.stem,
+	options: ['1 D', '2 D', '4 D', '0.5 D'],
+	rationale: replacement
+};
+const fixedAnswer = solverChoices(fixed).find((o) => o.text === '2 D')!.id;
+function reviewRevision(fail?: string) {
+	const stages: string[] = [];
+	const call: QualityCaller = async (request) => {
+		const { stage, prompt } = request;
+		const writing = stage === 'review_repair' && Array.isArray(JSON.parse(prompt));
+		stages.push(writing ? 'editor' : stage);
+		if (writing) {
+			expect(JSON.parse(prompt)[0].concern).toBe(proposal.note);
+			return response({
+				edits:
+					fail === 'duplicate'
+						? [patch, patch]
+						: fail === 'key'
+							? [{ ...patch, rivals: ['1 D', '2 D', '3 D'] }]
+							: [patch]
+			});
+		}
+		expect(prompt).not.toContain(proposal.note);
+		if (fail === 'timeout') throw Error('timeout');
+		if (stage === 'audit') {
+			expect(prompt).not.toContain(replacement);
+			const sent = JSON.parse(prompt).items[0];
+			expect(Object.keys(sent).sort()).toEqual(['options', 'passages', 'slotId', 'stem']);
+			expect(sent.passages).toEqual([quote]);
+			expect(sent.options).toEqual(solverChoices(fixed));
+			return response({
+				solutions: [
+					{
+						slotId: item.topicId,
+						answerId: fixedAnswer,
+						defensible: fail === 'ambiguity' ? [fixedAnswer, fixedAnswer] : [fixedAnswer],
+						keyPassage: fail === 'evidence' ? 'missing from the original' : quote,
+						alsoUse: [],
+						support: 'explicit',
+						rationale: replacement,
+						concern: ''
+					}
+				]
+			});
+		}
+		if (stage === 'review')
+			return response({
+				checks: [
+					{
+						...audit,
+						bestAnswer: fixedAnswer,
+						acceptableAnswers: [fixedAnswer],
+						rationaleTeaches: true,
+						verdict: fail === 'editorial' ? 'edit' : 'keep'
+					}
+				]
+			});
+		return response({ decisions: [{ ...decision, faithful: fail !== 'proof' }] });
+	};
+	return { call, stages };
+}
+
+test('a whole-item suggestion needs a blind solution, a new editorial read and evidence for the rationale', async () => {
+	const original = structuredClone(item);
+	const { call, stages } = reviewRevision();
+	const suggestions = await checkedRevisions([item], [proposal], call);
+	expect(stages.sort()).toEqual(['audit', 'editor', 'review', 'review_repair']);
+	expect(suggestions.get(item.topicId)).toEqual({
+		stem: patch.stem,
+		options: fixed.options,
+		rationale: patch.rationale
+	});
+	expect(item).toEqual(original);
+	for (const fail of [
+		'key',
+		'duplicate',
+		'ambiguity',
+		'evidence',
+		'editorial',
+		'proof',
+		'timeout'
+	]) {
+		const { call } = reviewRevision(fail);
+		expect((await checkedRevisions([item], [proposal], call)).size).toBe(0);
+	}
+});
+
+test('a challenged key, missing review or duplicate problem is never sent for an optional rewrite', async () => {
+	for (const checks of [
+		[proposal, proposal],
+		...(['answer', 'incomplete', 'none'] as const).map((issue) => [{ ...proposal, issue }])
+	]) {
+		const { call, stages } = reviewRevision();
+		expect((await checkedRevisions([item], checks, call)).size).toBe(0);
+		expect(stages).toEqual([]);
+	}
+});
+
+test('proof can use the full server excerpt even when a generated quotation would be shorter', async () => {
+	const longer = {
+		...item,
+		sourceCitations: [{ ...item.sourceCitations![0], quote: quote.repeat(15) }]
+	};
+	const result = await checkedSuggestions([longer], [proposal], async () =>
+		response({ decisions: [decision] })
+	);
+	expect(result.get(item.topicId)).toEqual(replacement);
 });

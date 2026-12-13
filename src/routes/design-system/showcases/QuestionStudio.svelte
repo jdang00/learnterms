@@ -137,6 +137,12 @@
 				candidateIndex === 1 && !running
 					? 'Explain why using the 1 m convention directly gives the wrong displacement at 3 m.'
 					: undefined,
+			revisedStem:
+				candidateIndex === 1 && phase === 'Partial'
+					? 'A patient reports two images 6 cm apart at a test distance of 3 m. What is the separation in prism diopters?'
+					: undefined,
+			revisedOptions:
+				candidateIndex === 1 && phase === 'Partial' ? ['0.5 Δ', '2 Δ', '6 Δ', '18 Δ'] : undefined,
 			revisedRationale:
 				candidateIndex === 1 && !running
 					? 'At 3 m each prism diopter displaces the target 3 cm. Divide 6 cm by 3 cm per prism diopter to get 2 Δ. Choosing 6 Δ assumes the screen is only 1 m away.'
@@ -146,12 +152,24 @@
 			reasons: ['The key is supported by the cited passage.']
 		}))
 	);
+	const usage = {
+		calls: 3,
+		costKnownCalls: 3,
+		costEstimatedCalls: 3,
+		failedCalls: 0,
+		inputTokens: 6000,
+		outputTokens: 2000,
+		reasoningTokens: 800,
+		latencyMsTotal: 20000,
+		costUsd: 0.08
+	};
 	const job = $derived<AgentJob>({
 		_id: jobId,
 		_creationTime: now,
 		createdAt: now,
 		updatedAt: now + 54000,
 		kind: 'candidate_generation',
+		pending: !failed && phase !== 'Saved',
 		status: failed ? 'failed' : running ? 'running' : 'ready',
 		model: 'fixture',
 		requestedCount: partial ? 4 : 3,
@@ -190,6 +208,24 @@
 				'The rationale did not explain why the other choices were wrong.'
 			]
 		},
+		usage:
+			!failed && phase !== 'Planning'
+				? {
+						...usage,
+						costUsd: 0.2,
+						calls: 6,
+						costKnownCalls: 6,
+						costEstimatedCalls: 6,
+						inputTokens: 12000,
+						outputTokens: 4000,
+						reasoningTokens: 1600,
+						latencyMsTotal: 40000,
+						byStage: [
+							{ ...usage, stage: 'draft', costUsd: 0.12 },
+							{ ...usage, stage: 'grounding' }
+						]
+					}
+				: undefined,
 		blockedDuplicateCount: 1,
 		candidates,
 		savedCandidateIndexes: [...saved],

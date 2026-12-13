@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, internal } from '../src/convex/_generated/api';
+import type { WorkflowId } from '@convex-dev/workflow';
 import workflow from '@convex-dev/workflow/test';
 import { setup } from './questionStudio.fixtures';
 beforeEach(() => vi.useFakeTimers());
@@ -86,16 +87,32 @@ test('the selected map launches once on the dedicated workflow, with server-owne
 		counts: { learn: 1, clinical: 0, criticalThinking: 0 },
 		requestedCount: 1,
 		topicMap: { id: map._id, updatedAt: map.updatedAt },
-		launch: { topics: [{ ...map.topics[0], pageNumbers: [999] }] }
+		launch: {
+			topics: [{ ...map.topics[0], pageNumbers: [999] }],
+			focusNotes: '   Compare    findings   '
+		}
 	});
 	const job = await t.run((ctx) => ctx.db.get(jobId));
 	expect(job?.status).toBe('running');
 	expect(job?.production?.selectedTopicIds).toEqual(['saved']);
+	const read = () => t.query(internal.questionStudio.workflow.readInput, { jobId });
+	expect(await read()).toMatchObject({
+		topics: [{ topicId: 'saved', pageNumbers: [1] }],
+		focusNotes: 'Compare findings'
+	});
 	expect(job?.production?.workflowId).toBeTruthy();
 	expect(job?.sourceIndexedAt).toBe(1);
 	expect(job?.production?.round).toBe(0);
 	expect(await owner.query(api.questionStudio.jobs.listOpenRuns, {})).toHaveLength(1);
 	await owner.mutation(api.questionStudio.jobs.clearCurrentGenerationJob, { jobId });
+	const context = { jobId };
+	await t.mutation(internal.questionStudio.workflow.onComplete, {
+		workflowId: job!.production!.workflowId as WorkflowId,
+		context,
+		result: { kind: 'canceled' }
+	});
+	expect(await read()).toBeNull();
+	expect((await t.run((ctx) => ctx.db.get(jobId)))?.statusText).toBe('Cancelled');
 	expect(await owner.query(api.questionStudio.jobs.listOpenRuns, {})).toEqual([]);
 });
 

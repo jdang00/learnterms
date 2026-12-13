@@ -13,11 +13,10 @@
 		candidate: CandidateQuestion;
 		index: number;
 		isMobile?: boolean;
-		initialRationale?: string;
 		onDone: () => void;
 	}
 
-	let { candidate, index, isMobile = false, initialRationale, onDone }: Props = $props();
+	let { candidate, index, isMobile = false, onDone }: Props = $props();
 	const client = useConvexClient();
 
 	// Snapshot once: subscription updates must not overwrite an in-progress edit.
@@ -25,7 +24,7 @@
 	let stem = $state(initial.stem);
 	let options = $state([...initial.options]);
 	let answerIndex = $state(initial.options.indexOf(initial.correctAnswers[0]));
-	let rationale = $state(untrack(() => initialRationale ?? initial.rationale));
+	let rationale = $state(initial.rationale);
 	let saving = $state(false);
 	let error = $state('');
 

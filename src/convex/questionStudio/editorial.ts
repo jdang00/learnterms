@@ -136,14 +136,21 @@ export async function checkedSuggestions(
 			hasSourceFraming(revision)
 		)
 			return [];
-		const result = draftSchema.shape.questions.element.safeParse({
-			slotId: q.topicId,
-			stem: q.stem,
-			options: q.options,
-			answerIndex: q.options.indexOf(q.correctAnswers[0]),
-			rationale: revision,
-			evidence: q.sourceCitations
-		});
+		const result = draftSchema.shape.questions.element
+			.extend({
+				evidence: z
+					.array(z.object({ citationId: z.string(), quote: z.string().min(6).max(2200) }))
+					.min(1)
+					.max(6)
+			})
+			.safeParse({
+				slotId: q.topicId,
+				stem: q.stem,
+				options: q.options,
+				answerIndex: q.options.indexOf(q.correctAnswers[0]),
+				rationale: revision,
+				evidence: q.sourceCitations
+			});
 		return result.success && !itemWritingIssues(result.data).length
 			? [{ draft: result.data, revision }]
 			: [];

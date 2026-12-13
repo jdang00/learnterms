@@ -3,7 +3,8 @@ import {
 	questionStudioCandidateReview,
 	questionStudioGenerationPlan,
 	questionStudioReasoningOrder,
-	questionStudioQuestionType
+	questionStudioQuestionType,
+	topicInputValidator
 } from './validators';
 import { createAnthropic, type AnthropicLanguageModelOptions } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
@@ -162,6 +163,7 @@ export type CandidateReview = {
 	sourceSupport: 'strong' | 'partial' | 'weak';
 	answerQuality: 'clear' | 'ambiguous';
 	revisedStem?: string;
+	revisedOptions?: string[];
 	revisedRationale?: string;
 	editorialNote?: string;
 };
@@ -298,17 +300,6 @@ export const loopProgressValidator = v.object({
 export const generationPlanValidator = questionStudioGenerationPlan;
 
 export const candidateReviewValidator = questionStudioCandidateReview;
-
-export const topicInputValidator = v.object({
-	topicId: v.string(),
-	title: v.string(),
-	summary: v.string(),
-	pageNumbers: v.array(v.number()),
-	learningObjectives: v.array(v.string()),
-	keyTerms: v.array(v.string()),
-	suggestedTypes: v.optional(v.array(questionTypeValidator)),
-	estimatedQuestionCapacity: v.number()
-});
 
 export const liveWorkerTaskValidator = v.object({
 	taskId: v.string(),

@@ -5,6 +5,24 @@ export const questionStudioQuestionType = v.union(
 	v.literal('criticalThinking')
 );
 
+export const topicInputValidator = v.object({
+	topicId: v.string(),
+	title: v.string(),
+	summary: v.string(),
+	pageNumbers: v.array(v.number()),
+	learningObjectives: v.array(v.string()),
+	keyTerms: v.array(v.string()),
+	suggestedTypes: v.optional(v.array(questionStudioQuestionType)),
+	estimatedQuestionCapacity: v.number()
+});
+
+export const scopeValidator = v.object({
+	topics: v.array(topicInputValidator),
+	focusNotes: v.optional(v.string()),
+	startPage: v.optional(v.number()),
+	endPage: v.optional(v.number())
+});
+
 // Legacy fields remain optional so stored drafts and jobs stay readable.
 export const questionStudioReasoningOrder = v.union(
 	v.literal('first'),
@@ -58,6 +76,7 @@ export const questionStudioCandidateReview = v.object({
 	sourceSupport: v.union(v.literal('strong'), v.literal('partial'), v.literal('weak')),
 	answerQuality: v.union(v.literal('clear'), v.literal('ambiguous')),
 	revisedStem: v.optional(v.string()),
+	revisedOptions: v.optional(v.array(v.string())),
 	revisedRationale: v.optional(v.string()),
 	editorialNote: v.optional(v.string())
 });

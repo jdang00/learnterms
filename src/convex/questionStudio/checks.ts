@@ -96,11 +96,16 @@ export function stemEchoes(item: Item) {
 export const CUE_FEEDBACK =
 	'A test-wise reader picked the key from the options alone, twice. Remove the cue: make every wrong option as specific and plausible as the key, drop qualifiers such as alone or only, and do not let the key be the only option that shares the stem’s salient feature.';
 
+const absolute = /\b(?:only|always|never|alone|exclusively)\b/i;
+export const ISOLATED_KEY_NOTE =
+	'Three options share a qualifier or phrasing that singles out the answer. Use parallel alternatives.';
+
 /** Three variants of one diagnosis make a lone unrelated key easy to pick by sight. */
 export function isolatedKey(options: string[], answerIndex: number) {
 	const others = options.filter((_, i) => i !== answerIndex).map((o) => plain(o).toLowerCase());
 	if (others.length !== 3) return false;
 	const key = plain(options[answerIndex] ?? '').toLowerCase();
+	if (!absolute.test(key) && others.every((o) => absolute.test(o))) return true;
 	const [first, second] = others[0].split(/\s+/);
 	if (!first || !second || first.length + second.length < 9) return false;
 	const prefix = first + ' ' + second + ' ';
@@ -140,10 +145,7 @@ export function itemWritingIssues(item: Item): string[] {
 		issues.push(
 			'The stem asks how items are classified or grouped. Ask about the concept that makes the answer true.'
 		);
-	if (isolatedKey(item.options, item.answerIndex))
-		issues.push(
-			'Three options share a long prefix that singles out the key. Use parallel alternatives.'
-		);
+	if (isolatedKey(item.options, item.answerIndex)) issues.push(ISOLATED_KEY_NOTE);
 	if (nestedChoices(item.options))
 		issues.push('Options must not include a broader choice alongside an overlapping subset.');
 	if (isFeatureGrid(item.options))
@@ -166,7 +168,6 @@ export function itemWritingIssues(item: Item): string[] {
 		issues.push(
 			`Only the key repeats the stem's wording (${echoes.join(', ')}…), so it can be matched without the concept. Reword the stem or give a wrong option the same term.`
 		);
-	const absolute = /\b(?:only|always|never)\b/i;
 	if (
 		absolute.test(plain(item.options[item.answerIndex] ?? '')) &&
 		!item.options.some(

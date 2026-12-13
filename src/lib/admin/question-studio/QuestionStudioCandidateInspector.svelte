@@ -62,8 +62,13 @@
 	let editing = $state(false);
 	let useSuggestion = $state(false);
 	const suggested = $derived(
-		!candidate.metadata.curatorEditedAt && review?.editorialNote
-			? review.revisedRationale
+		!candidate.metadata.curatorEditedAt && review?.editorialNote && review.revisedRationale
+			? {
+					...candidate,
+					stem: review.revisedStem ?? candidate.stem,
+					options: review.revisedOptions ?? candidate.options,
+					rationale: review.revisedRationale
+				}
 			: undefined
 	);
 
@@ -178,10 +183,9 @@
 
 	{#if editing}
 		<QuestionStudioCandidateEditor
-			{candidate}
+			candidate={useSuggestion && suggested ? suggested : candidate}
 			{index}
 			{isMobile}
-			initialRationale={useSuggestion ? suggested : undefined}
 			onDone={() => setEditing(false)}
 		/>
 	{:else}
@@ -279,11 +283,36 @@
 
 				{#if suggested && !isSaved && !isSkipped}
 					<div class="surface-muted mb-4 space-y-2 p-3">
-						<h3 class="text-sm font-semibold">Suggested rationale</h3>
-						<p class="text-sm leading-relaxed">{suggested}</p>
+						<h3 class="text-sm font-semibold">
+							{review?.revisedStem || review?.revisedOptions
+								? 'Suggested revision'
+								: 'Suggested rationale'}
+						</h3>
+						{#if review?.revisedStem}
+							<p class="text-sm font-medium leading-relaxed">
+								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+								{@html sanitizeHtml(suggested.stem)}
+							</p>
+						{/if}
+						{#if review?.revisedOptions}
+							<ol class="list-inside list-[upper-alpha] space-y-1 text-sm">
+								{#each suggested.options as option (option)}
+									{@const correct = option === candidate.correctAnswers[0]}
+									<li class={correct ? 'font-medium text-success-ink' : ''}>
+										<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+										{@html sanitizeHtml(option)}
+										{#if correct}<span class="ml-1 text-xs">✓ Correct</span>{/if}
+									</li>
+								{/each}
+							</ol>
+						{/if}
+						<div class="text-sm leading-relaxed">
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html sanitizeHtml(suggested.rationale)}
+						</div>
 						<p class="text-xs text-foreground/65">
-							A separate model checked this suggestion against the same passages. The original stays
-							until you apply an edit.
+							Checked against the same passages. The answer is unchanged. Your original stays until
+							you apply the edit.
 						</p>
 						{#if canEdit && candidate.metadata.jobId}
 							<Button

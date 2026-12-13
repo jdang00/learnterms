@@ -7,7 +7,11 @@ import {
 	distribute,
 	readSavedCounts
 } from '../src/lib/admin/question-studio/questionStudioReview.svelte';
-import { coverageRows, type AgentJob } from '../src/lib/admin/question-studio/questionStudioRun';
+import {
+	coverageRows,
+	runTelemetry,
+	type AgentJob
+} from '../src/lib/admin/question-studio/questionStudioRun';
 
 function job(id: string, topics: string[], revision = 0) {
 	return {
@@ -146,4 +150,42 @@ test('unflagged bulk selection excludes edits, pending checks, overlap and earli
 	pass.checked++;
 	run.production!.coverageWarning = 'Review incomplete';
 	expect(unflaggedPicks(run, reviews)).toEqual([]);
+});
+
+test('spend distinguishes drafted and saved items and suppresses unit costs for incomplete usage', () => {
+	const run = job('job', ['a', 'b', 'c', 'd']);
+	run.createdAt = 10;
+	run.status = 'running';
+	run.requestedCount = 4;
+	run.production!.reservedUsd = 0.2;
+	run.usage = {
+		calls: 5,
+		failedCalls: 0,
+		costUsd: 0.6,
+		costKnownCalls: 5,
+		inputTokens: 1500,
+		outputTokens: 800,
+		reasoningTokens: 130,
+		latencyMsTotal: 4200,
+		byStage: []
+	};
+	const stats = () =>
+		runTelemetry({ job: run, candidates: run.candidates, reviews: [], now: 1010 })!;
+	expect(stats()).toMatchObject({
+		saved: 0,
+		drafted: 4,
+		costPerSaved: undefined,
+		costPerDraft: 0.15,
+		reservedUsd: 0.2
+	});
+	run.savedCandidateIndexes = [0, 2];
+	run.status = 'ready';
+	run.completedAt = 810;
+	expect(stats()).toMatchObject({ saved: 2, costPerSaved: 0.3, reservedUsd: undefined });
+	run.usage.costKnownCalls--;
+	expect(stats()).toMatchObject({
+		costComplete: false,
+		costPerSaved: undefined,
+		costPerDraft: undefined
+	});
 });

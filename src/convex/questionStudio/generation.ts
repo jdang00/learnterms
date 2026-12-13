@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import { action } from '../_generated/server';
-import { scopeValidator } from './workflow';
+import { scopeValidator } from './validators';
 import { validateCounts } from './planning';
 import type { QueuedGenerationResult } from './shared';
 

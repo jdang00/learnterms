@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { LoadingState } from '#lib/components/ui/spinner/index.js';
 	import { untrack } from 'svelte';
 	import {
 		StudioReview,
@@ -83,19 +84,24 @@
 	});
 	let isGenerating = $state(false);
 	let isSaving = $state(false);
-	let workflowError = $state('');
+	let workflowError = $state(
+		untrack(() =>
+			data.unavailable
+				? 'This run is no longer in your queue. Open another run or start a new one.'
+				: ''
+		)
+	);
 	let savedDraftsLink = $state<{ classId: string; moduleId: string; query: string } | null>(null);
 	let isEditingCandidate = $state(false);
 	let lastThreadId = $state('');
 	let loadedTopicMapId: Id<'questionStudioTopicMaps'> | null = $state(null);
 	let loadedTopicMapUpdatedAt = $state(0);
 	let restoredMixJobId = $state('');
-	let activeJobId: Id<'questionStudioJobs'> | null = $state(null);
+	let activeJobId: Id<'questionStudioJobs'> | null = $state(untrack(() => data.initialRunId));
 	let loadedGenerationJobId: Id<'questionStudioJobs'> | null = $state(null);
 	let savedSelection = $state<SavedStudioSelection | null>(null);
 	let restoredSelection = $state(false);
 	let resumingJobId: Id<'questionStudioJobs'> | null = $state(null);
-	let allowServerResume = $state(true);
 
 	// Only explicit mode changes update the preference. Restoring a saved run must
 	// preserve its own source mode without replacing the user's new-run default.
@@ -263,7 +269,6 @@
 				resumingJobId = null;
 				return;
 			}
-			allowServerResume = false;
 			selectedPageNumbers = [];
 			sourceIndexedAt = undefined;
 			resetPlan();
@@ -292,16 +297,13 @@
 	});
 
 	$effect(() => {
-		const newest = data.openRuns.data?.[0];
-		if (!newest || activeJobId || !allowServerResume) return;
-		allowServerResume = false;
-		resumingJobId = newest.jobId;
-		activeJobId = newest.jobId;
-	});
-
-	$effect(() => {
 		const job = activeJob.data;
 		if (!job || job._id !== activeJobId) return;
+		if (job.dismissedAt) {
+			isGenerating = false;
+			resetGenerated();
+			return;
+		}
 		if (restoredScopeJobId !== String(job._id)) {
 			sourceMode = job.sourceMode ?? 'topics';
 			guidanceNotes = job.production?.focus ?? '';
@@ -414,7 +416,6 @@
 	}
 
 	function selectSemester(name: string) {
-		allowServerResume = false;
 		currentSemester = name;
 		selectedClass = null;
 		selectedModuleId = null;
@@ -424,7 +425,6 @@
 	}
 
 	function selectClass(classItem: ClassWithSemester) {
-		allowServerResume = false;
 		selectedClass = classItem;
 		selectedModuleId = null;
 		selectedModuleTitle = '';
@@ -434,7 +434,6 @@
 	}
 
 	function selectModule(moduleItem: Doc<'module'>) {
-		allowServerResume = false;
 		selectedModuleId = moduleItem._id;
 		selectedModuleTitle = moduleItem.title;
 		resetPlan(true);
@@ -443,7 +442,6 @@
 	}
 
 	function toggleTopic(topicId: string) {
-		allowServerResume = false;
 		selectedTopicIds = new Set(
 			selectedTopicIds.has(topicId)
 				? [...selectedTopicIds].filter((id) => id !== topicId)
@@ -453,7 +451,6 @@
 	}
 
 	function setAllTopics(selected: boolean) {
-		allowServerResume = false;
 		selectedTopicIds = selected ? new Set(topics.map((topic) => topic.topicId)) : new Set();
 		resetGenerated();
 	}
@@ -501,7 +498,6 @@
 
 	async function generateCandidates() {
 		if (!selectedDocumentId || !selectedModuleId || !canGenerate) return;
-		allowServerResume = false;
 		isGenerating = true;
 		workflowError = '';
 		resetGenerated();
@@ -532,7 +528,6 @@
 
 	function startNewRun() {
 		if (isEditingCandidate || isSaving) return;
-		allowServerResume = false;
 		isGenerating = false;
 		workflowError = '';
 		resetGenerated();
@@ -647,7 +642,7 @@
 
 	onMount(() => {
 		try {
-			const raw = localStorage.getItem(SELECTION_STORAGE_KEY);
+			const raw = activeJobId ? null : localStorage.getItem(SELECTION_STORAGE_KEY);
 			if (raw) {
 				savedSelection = JSON.parse(raw) as SavedStudioSelection;
 				const savedCounts = readSavedCounts(savedSelection.counts);
@@ -664,7 +659,9 @@
 <div
 	class="qs-shell relative isolate flex h-[calc(100vh-4rem)] flex-col overflow-hidden bg-background"
 >
-	{#if inRunMode}
+	{#if activeJobId && activeJob.loading && !isGenerating}
+		<LoadingState label="Opening your run…" />
+	{:else if inRunMode}
 		<QuestionStudioRunBar
 			job={activeJob.data}
 			candidateCount={candidates.length}

@@ -76,7 +76,7 @@ export async function finishProduction(
 				missing +
 				'. ' +
 				(reason ?? 'No more distinct supported objectives. Select more material or adjust the mix.')
-			: n + ' questions ready for review.';
+			: n + (n === 1 ? ' question ready for review.' : ' questions ready for review.');
 	const production = {
 		...job.production,
 		reserve: [],

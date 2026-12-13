@@ -57,7 +57,7 @@
 			{:else if job.production.editorial?.suggestions}
 				{@const suggestions = job.production.editorial.suggestions}
 				<p class="mt-1 text-foreground/65">
-					{suggestions} suggested {suggestions === 1 ? 'rationale' : 'rationales'} available under flagged
+					{suggestions} suggested {suggestions === 1 ? 'revision' : 'revisions'} available under flagged
 					questions.
 				</p>
 			{/if}

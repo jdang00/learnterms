@@ -8,7 +8,9 @@ import {
 	questionStudioJobUsage,
 	questionStudioWorkerState,
 	questionStudioCandidateReview,
-	productionValidator
+	productionValidator,
+	scopeValidator,
+	topicInputValidator
 } from './questionStudio/validators';
 import { gradeEntryRules } from './gradeCalculatorTypes';
 import { acceptanceValidator, freeResponseGradeValidator } from './freeResponseValidators';
@@ -866,16 +868,8 @@ export default defineSchema({
 		endPage: v.number(),
 		pageCount: v.number(),
 		topics: v.array(
-			v.object({
-				topicId: v.string(),
-				title: v.string(),
-				summary: v.string(),
-				pageNumbers: v.array(v.number()),
-				learningObjectives: v.array(v.string()),
-				keyTerms: v.array(v.string()),
-				suggestedTypes: v.optional(v.array(questionStudioQuestionType)),
-				suggestedOrders: v.optional(v.array(questionStudioReasoningOrder)),
-				estimatedQuestionCapacity: v.number()
+			topicInputValidator.extend({
+				suggestedOrders: v.optional(v.array(questionStudioReasoningOrder))
 			})
 		),
 		model: v.string(),
@@ -891,6 +885,10 @@ export default defineSchema({
 		.index('by_documentId_pageRange', ['documentId', 'startPage', 'endPage'])
 		.index('by_cohortId', ['cohortId']),
 	questionAssistRuns: questionAssistRunsTable,
+	questionStudioJobInputs: defineTable({
+		jobId: v.id('questionStudioJobs'),
+		scope: scopeValidator
+	}).index('by_jobId', ['jobId']),
 	questionStudioJobs: defineTable({
 		pending: v.optional(v.boolean()),
 		production: v.optional(productionValidator),

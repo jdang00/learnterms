@@ -162,7 +162,16 @@ test('60 mixed items survive concurrent workers, replay, review, private save an
 	const note = 'Check the inferred difference in this explanation.';
 	const suggestion = 'Use the stated rule to compare the outcomes.';
 	const results = preview.candidates.map((c, i) =>
-		i === 1 ? { id: c.topicId, note, suggestion, uncertainEvidence: true } : { id: c.topicId }
+		i === 1
+			? {
+					id: c.topicId,
+					note,
+					suggestion,
+					uncertainEvidence: true,
+					stem: 'Edited stem',
+					options: c.options
+				}
+			: { id: c.topicId }
 	);
 	const finalize = internal.questionStudio.finalReview.complete;
 	await t.mutation(finalize, { jobId, results });
@@ -179,7 +188,9 @@ test('60 mixed items survive concurrent workers, replay, review, private save an
 		editorialNote: note,
 		verdict: 'revise',
 		sourceSupport: 'partial',
-		revisedRationale: suggestion
+		revisedRationale: suggestion,
+		revisedStem: 'Edited stem',
+		revisedOptions: preview.candidates[1].options
 	});
 	expect(job.status).toBe('ready');
 	expect(job.candidates).toHaveLength(60);

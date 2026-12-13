@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Link from '@lucide/svelte/icons/link';
+	import { toast } from 'svelte-sonner';
 	import {
 		decideAndAdvance,
 		nextUndecided,
@@ -143,6 +145,20 @@
 	const runFinished = $derived(
 		!isSaving && selectableCount === 0 && (isReady || job?.status === 'failed')
 	);
+	async function copyRun() {
+		if (!job) return;
+		try {
+			await navigator.clipboard.writeText(
+				window.location.origin +
+					resolve('/admin/question-studio') +
+					'?run=' +
+					encodeURIComponent(job._id)
+			);
+			toast.success('Copied a link to your open run.');
+		} catch {
+			toast.error('Could not copy this link.');
+		}
+	}
 </script>
 
 <div class="flex h-full min-h-0 flex-col gap-3">
@@ -427,7 +443,18 @@
 		class="gap-0 bg-muted data-[side=right]:w-full data-[side=right]:sm:max-w-md"
 	>
 		<Sheet.Header class="border-b border-border bg-background">
-			<Sheet.Title>Run details</Sheet.Title>
+			<div class="flex items-center gap-3">
+				<Sheet.Title>Run details</Sheet.Title>
+				{#if job?.pending}
+					<Button
+						size="xs"
+						variant="ghost"
+						tone="neutral"
+						tooltip="Only you can use this link while the run is open."
+						onclick={copyRun}><Link size={13} />Copy link</Button
+					>
+				{/if}
+			</div>
 			<Sheet.Description>Coverage, timing, activity and quality checks</Sheet.Description>
 		</Sheet.Header>
 		<div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">

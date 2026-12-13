@@ -6,6 +6,8 @@ import { runDuration } from './coverage';
 import { finishProduction } from './completion';
 import { expireIfDue } from './deadline';
 import { inspectDrafts, checkedSuggestions, type EditorialCheck } from './editorial';
+import { checkedRevisions, type Revision } from './revisions';
+import type { QualityCaller } from './quality';
 import { candidateRows } from './inventory';
 import { insertGenerationJobEvent } from './jobRows';
 import { retryConflict } from './retry';
@@ -16,7 +18,9 @@ const resultValidator = v.object({
 	note: v.optional(v.string()),
 	uncertainAnswer: v.optional(v.boolean()),
 	uncertainEvidence: v.optional(v.boolean()),
-	suggestion: v.optional(v.string())
+	suggestion: v.optional(v.string()),
+	stem: v.optional(v.string()),
+	options: v.optional(v.array(v.string()))
 });
 
 export const check = internalAction({
@@ -28,8 +32,17 @@ export const check = internalAction({
 			{ jobId }
 		);
 		if (!job?.production?.editorial || job.status !== 'running' || job.dismissedAt) return null;
-		const deadline = Math.min(job.createdAt + runDuration(job.requestedCount), Date.now() + 80_000);
-		const call = meteredCaller(ctx, { jobId, clerkUserId, workerIndex: -3, deadline });
+		const deadline = Math.min(
+			job.createdAt + runDuration(job.requestedCount) - 5000,
+			Date.now() + 100_000
+		);
+		const meter = meteredCaller(ctx, { jobId, clerkUserId, workerIndex: -3, deadline });
+		let left = job.production.budgetUsd - job.production.reservedUsd - (job.usage?.costUsd ?? 0);
+		const call: QualityCaller = async (request) => {
+			const result = await meter(request);
+			left -= result.costUsd ?? left;
+			return result;
+		};
 		const notes: EditorialCheck[] = [];
 		const batchSize = 4;
 		let cursor = 0;
@@ -48,12 +61,16 @@ export const check = internalAction({
 		await Promise.all(
 			Array.from({ length: Math.min(8, Math.ceil(job.candidates.length / batchSize)) }, readBatch)
 		);
-		const suggestions = new Map<string, string>();
-		if (Date.now() < deadline - 10_000) {
-			const proposed = notes.filter((n) => n.replacement);
-			await Promise.all(
-				Array.from({ length: Math.min(5, Math.ceil(proposed.length / 3)) }, async (_, i) => {
-					const accepted = await checkedSuggestions(
+		const suggestions = new Map<string, Revision>();
+		const room = Math.min(5, Math.floor(left / 0.3));
+		if (room > 0 && Date.now() < deadline - 32_000) {
+			const proposed = notes
+				.filter((n) => !['answer', 'none', 'incomplete'].includes(n.issue))
+				.sort((a, b) => Number(b.issue === 'unsupported') - Number(a.issue === 'unsupported'));
+			// Optional repairs cannot take away the flags when a model times out.
+			await Promise.allSettled(
+				Array.from({ length: Math.min(room, Math.ceil(proposed.length / 3)) }, async (_, i) => {
+					const accepted = await checkedRevisions(
 						job.candidates,
 						proposed.slice(i * 3, i * 3 + 3),
 						call
@@ -61,6 +78,10 @@ export const check = internalAction({
 					for (const [id, revision] of accepted) suggestions.set(id, revision);
 				})
 			);
+		} else if (left >= 0.09 && Date.now() < deadline - 10_000) {
+			const proposed = notes.filter((n) => n.replacement).slice(0, 3);
+			const accepted = await checkedSuggestions(job.candidates, proposed, call);
+			for (const [id, rationale] of accepted) suggestions.set(id, { rationale });
 		}
 		const results: Infer<typeof resultValidator>[] = notes.map((n) =>
 			n.issue === 'none'
@@ -70,7 +91,9 @@ export const check = internalAction({
 						note: n.note,
 						uncertainAnswer: n.issue === 'answer',
 						uncertainEvidence: n.issue === 'unsupported',
-						suggestion: suggestions.get(n.id)
+						suggestion: suggestions.get(n.id)?.rationale,
+						stem: suggestions.get(n.id)?.stem,
+						options: suggestions.get(n.id)?.options
 					}
 		);
 		await retryConflict(() =>
@@ -120,7 +143,9 @@ export const complete = internalMutation({
 					answerQuality: result.uncertainAnswer ? 'ambiguous' : record.review.answerQuality,
 					editorialNote: result.note,
 					reasons: [result.note, ...record.review.reasons],
-					revisedRationale: result.suggestion
+					revisedRationale: result.suggestion,
+					revisedStem: result.stem,
+					revisedOptions: result.options
 				}
 			});
 		}
@@ -136,7 +161,9 @@ export const complete = internalMutation({
 				flaggedIndexes.length +
 				' flagged for your review. ' +
 				suggestions +
-				' suggested explanations passed the separate evidence check.'
+				(suggestions === 1
+					? ' suggested revision passed the separate evidence check.'
+					: ' suggested revisions passed the separate evidence check.')
 		});
 		await finishProduction(
 			ctx,

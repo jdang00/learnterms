@@ -3,7 +3,6 @@ import { omit } from 'convex-helpers';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import { internalAction, type ActionCtx } from '../_generated/server';
-import { scopeValidator } from './workflow';
 import { meteredCaller } from './accounting';
 import { planContrasts, sectionWindows, supportScope } from './contrastPlan';
 import { planChains } from './chains';
@@ -68,7 +67,6 @@ async function load(
 export const prepare = internalAction({
 	args: {
 		...base,
-		scope: scopeValidator,
 		refresh: v.optional(v.boolean()),
 		early: v.optional(v.boolean())
 	},
@@ -77,7 +75,7 @@ export const prepare = internalAction({
 		const data = await load(ctx, args, args.refresh ? -3 : -1);
 		if (!data) return null;
 		const { job, pages, counts, context, caller, avoid, focus } = data;
-		const { scope, refresh } = args;
+		const { refresh } = args;
 		if (
 			refresh &&
 			(job.candidates.length >= job.requestedCount ||
@@ -97,6 +95,10 @@ export const prepare = internalAction({
 			)
 				return null;
 		}
+		const scope = await ctx.runQuery(internal.questionStudio.workflow.readInput, {
+			jobId: args.jobId
+		});
+		if (!scope) throw Error('The source selection is no longer available.');
 		const byPage = job.sourceMode === 'pages';
 		const selected = byPage
 			? selectedSourcePages(pages, job.selectedPageNumbers ?? [])

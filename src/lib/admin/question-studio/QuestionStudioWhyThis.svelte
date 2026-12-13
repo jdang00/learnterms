@@ -46,7 +46,7 @@
 							medium: 'May overlap with an existing question.',
 							high: 'Likely repeats an existing question.'
 						}[candidate.duplicateRisk],
-						review?.revisedStem && 'The reviewer rewrote the wording.'
+						review?.revisedStem && !review.editorialNote && 'The reviewer rewrote the wording.'
 					]
 						.filter(Boolean)
 						.join(' ')

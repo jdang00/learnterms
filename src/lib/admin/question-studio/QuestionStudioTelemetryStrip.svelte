@@ -3,12 +3,24 @@
 	import { formatDuration, formatTokens, formatUsd } from './questionStudioRun';
 	import type { RunTelemetry } from './questionStudioRun';
 
+	const stageNames: Record<string, string> = {
+		plan: 'Planning',
+		draft: 'Writing',
+		audit: 'Blind solution',
+		grounding: 'Evidence check',
+		coverage: 'Overlap check',
+		review: 'Editorial review',
+		review_repair: 'Revisions and proof',
+		repair: 'Rewriting',
+		audit_repair: 'Rechecking',
+		probe: 'Answer cues'
+	};
 	let { telemetry }: { telemetry: RunTelemetry } = $props();
 
 	const items = $derived.by<StatItem[]>(() => {
 		const out: StatItem[] = [
 			{
-				label: 'Drafted',
+				label: 'Drafts',
 				value: `${telemetry.drafted}/${telemetry.planned}`,
 				fill: telemetry.planned > 0 ? telemetry.drafted / telemetry.planned : 0,
 				note: telemetry.secondsPerQuestion
@@ -16,9 +28,17 @@
 					: undefined
 			},
 			{
-				label: 'Kept',
-				value: telemetry.kept === undefined ? '—' : String(telemetry.kept),
-				note: telemetry.cut > 0 ? `${telemetry.cut} cut` : undefined
+				label: 'Saved',
+				value: String(telemetry.saved),
+				note:
+					telemetry.costPerSaved !== undefined
+						? `${formatUsd(telemetry.costPerSaved)} per save`
+						: undefined
+			},
+			{
+				label: 'Assignments',
+				value: String(telemetry.attempts ?? telemetry.drafted + telemetry.cut),
+				note: telemetry.cut > 0 ? `${telemetry.cut} withheld` : undefined
 			},
 			{
 				label: 'Workers',
@@ -35,7 +55,7 @@
 				value: formatTokens(telemetry.totalTokens),
 				note:
 					telemetry.budgetRemainingPercent !== undefined
-						? `${telemetry.budgetRemainingPercent}% budget left`
+						? `${telemetry.budgetRemainingPercent}% rate limit left`
 						: undefined,
 				tone:
 					telemetry.budgetRemainingPercent !== undefined && telemetry.budgetRemainingPercent < 15
@@ -43,11 +63,24 @@
 						: undefined
 			},
 			{
-				label: 'Spend',
-				value: `${telemetry.costComplete ? '' : '≥'}${telemetry.costEstimated ? '~' : ''}${formatUsd(telemetry.costUsd)}`,
-				note: telemetry.costPerKept ? `${formatUsd(telemetry.costPerKept)} per kept` : undefined
+				label: telemetry.costEstimated ? 'Est. spend' : 'Spend',
+				value: telemetry.calls
+					? `${telemetry.costComplete ? '' : '≥'}${formatUsd(telemetry.costUsd)}`
+					: '—',
+				note:
+					telemetry.costPerDraft !== undefined
+						? `${formatUsd(telemetry.costPerDraft)} per draft`
+						: telemetry.calls && !telemetry.costComplete
+							? 'Partial cost'
+							: undefined
 			}
 		];
+		if (telemetry.reservedUsd && telemetry.reservedUsd >= 0.005)
+			out.push({
+				label: 'Reserved',
+				value: formatUsd(telemetry.reservedUsd),
+				note: 'Pending usage'
+			});
 		if (telemetry.stalledForMs)
 			out.push({
 				label: 'Quiet for',
@@ -78,3 +111,25 @@
 		</div>
 	{/each}
 </dl>
+{#if telemetry.byStage.length}
+	<details class="surface-sm px-3 py-2 text-xs">
+		<summary class="cursor-pointer font-medium"
+			>Cost by stage · {telemetry.calls} {telemetry.calls === 1 ? 'call' : 'calls'}</summary
+		>
+		<dl class="mt-2 space-y-2 tabular-nums">
+			{#each telemetry.byStage as stage (stage.stage)}
+				<div class="flex justify-between gap-2">
+					<dt>
+						{stageNames[stage.stage] ?? stage.stage}
+						<span class="text-foreground/60">· {stage.calls}</span>
+					</dt>
+					<dd>{stage.costKnownCalls < stage.calls ? '≥' : ''}{formatUsd(stage.costUsd)}</dd>
+				</div>
+			{/each}
+		</dl>
+		<p class="mt-3 leading-relaxed text-foreground/65">
+			Generation estimates exclude source mapping and retrieval. Check the provider dashboard for
+			billed spend.
+		</p>
+	</details>
+{/if}

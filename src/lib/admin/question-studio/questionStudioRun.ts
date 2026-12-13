@@ -209,7 +209,8 @@ export type RunTelemetry = {
 	queueWaitMs?: number;
 	drafted: number;
 	planned: number;
-	kept?: number;
+	saved: number;
+	attempts?: number;
 	cut: number;
 	workersRunning: number;
 	workersDone: number;
@@ -220,7 +221,10 @@ export type RunTelemetry = {
 	costUsd: number;
 	costComplete: boolean;
 	costEstimated?: boolean;
-	costPerKept?: number;
+	costPerSaved?: number;
+	costPerDraft?: number;
+	reservedUsd?: number;
+	byStage: NonNullable<AgentJob['usage']>['byStage'];
 	secondsPerQuestion?: number;
 	projectedRemainingMs?: number;
 	budgetRemainingPercent?: number;
@@ -249,7 +253,7 @@ export function runTelemetry(options: {
 		job.workerBatchCount ?? job.plan?.workerBatches?.length ?? 0,
 		workersDone
 	);
-	const kept = reviews.length > 0 ? acceptedReviews(reviews).length : undefined;
+	const saved = job.savedCandidateIndexes?.length ?? 0;
 	const costUsd = usage?.costUsd ?? 0;
 	const costComplete = Boolean(usage && usage.costKnownCalls >= usage.calls);
 	const perQuestionMs =
@@ -268,7 +272,8 @@ export function runTelemetry(options: {
 		queueWaitMs: firstEventAt ? Math.max(0, firstEventAt - job.createdAt) : undefined,
 		drafted: candidates.length,
 		planned,
-		kept,
+		saved,
+		attempts: job.production?.attempted,
 		cut:
 			job.production?.withheld ??
 			rejectedReviews(reviews).length + (job.blockedDuplicateCount ?? 0),
@@ -281,7 +286,10 @@ export function runTelemetry(options: {
 		costUsd,
 		costComplete,
 		costEstimated: (usage?.costEstimatedCalls ?? 0) > 0,
-		costPerKept: kept && kept > 0 && costUsd > 0 ? costUsd / kept : undefined,
+		costPerSaved: costComplete && saved ? costUsd / saved : undefined,
+		costPerDraft: costComplete && candidates.length ? costUsd / candidates.length : undefined,
+		reservedUsd: running ? job.production?.reservedUsd : undefined,
+		byStage: usage?.byStage ?? [],
 		secondsPerQuestion: perQuestionMs ? perQuestionMs / 1000 : undefined,
 		projectedRemainingMs:
 			running && perQuestionMs && planned > candidates.length

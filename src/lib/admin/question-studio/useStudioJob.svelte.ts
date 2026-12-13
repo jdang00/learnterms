@@ -17,6 +17,9 @@ export function useStudioJob(selected: () => Id<'questionStudioJobs'> | null) {
 			: undefined
 	);
 	return {
+		get loading() {
+			return progress.isLoading || drafts.isLoading;
+		},
 		get data() {
 			return data;
 		}

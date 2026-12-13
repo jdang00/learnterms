@@ -5,7 +5,7 @@ import { internalMutation } from '../_generated/server';
 import { authCuratorMutation } from '../authQueries';
 import { MAPPING_VERSION } from './mapping';
 import { questionStudioRateLimiter } from './runtime';
-import { topicInputValidator } from './shared';
+import { topicInputValidator } from './validators';
 import { isSavedMapForSource } from './topicMaps';
 
 export const saveTopicMapForRange = internalMutation({
