@@ -13,7 +13,7 @@ import type {
 } from './shared';
 import type { objectiveValidator } from './validators';
 import { cleanPlainText, normalizeText } from './text';
-import { stemSimilarity, answerText } from './duplicates';
+import { stemSimilarity, answerText, matchesObjective } from './duplicates';
 
 export type Objective = Infer<typeof objectiveValidator>;
 export const MAX_ROUNDS = 6;
@@ -101,9 +101,8 @@ export function selectWave(
 	const used = new Map<number, number>();
 	const record = (n: number) => used.set(n, (used.get(n) ?? 0) + 1);
 	coveredPages.forEach(record);
-	const options = pool.filter(
-		(item) => item.section || !exclude.some((text) => overlap(item.objective, text))
-	);
+	const covered = matchesObjective(exclude);
+	const options = pool.filter((item) => item.section || !covered(item.objective));
 	// Round-robin across types, favoring the most important objective on a less tested page.
 	while (selected.length < limit) {
 		let found = false;

@@ -1,3 +1,4 @@
+import { syncDecision } from './decisionIndex';
 import { v } from 'convex/values';
 import type { Id } from '../_generated/dataModel';
 import { authCuratorMutation } from '../authQueries';
@@ -85,6 +86,7 @@ export const moveQuestionsToModule = authCuratorMutation({
 				order: nextOrder,
 				updatedAt: Date.now()
 			});
+			await syncDecision(ctx, { ...q, moduleId: args.targetModuleId });
 			movedQuestions.push({ _id: qid, moduleId: q.moduleId });
 			moved += 1;
 			movedPublished += publishedUnits(q.status);

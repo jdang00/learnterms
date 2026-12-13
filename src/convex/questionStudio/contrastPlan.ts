@@ -10,7 +10,8 @@ import {
 } from './questionTypes';
 import type { QualityCaller } from './quality';
 import type { StoredMarkdownPage, TopicMapItem } from './shared';
-import { cleanPlainText, normalizeText } from './text';
+import { cleanPlainText } from './text';
+import { neighborIndexes } from './neighbors';
 
 const schema = z.object({
 	decisions: z.array(
@@ -62,22 +63,11 @@ export function supportScope(input: ContrastInput) {
 }
 
 export function closestQuestions(pages: StoredMarkdownPage[], avoid: string[]) {
-	const terms = new Set(
-		normalizeText(pages.map((p) => p.text).join(' '))
-			.split(' ')
-			.filter((w) => w.length > 4)
-	);
-	return avoid
-		.map((text) => ({
-			text,
-			score: normalizeText(text)
-				.split(' ')
-				.filter((w) => terms.has(w)).length
-		}))
-		.filter((x) => x.score > 0)
-		.sort((a, b) => b.score - a.score)
-		.slice(0, 30)
-		.map((x) => x.text);
+	return neighborIndexes(
+		pages.map((p) => p.text),
+		avoid,
+		30
+	).map((i) => avoid[i]);
 }
 
 function groupPages(pages: StoredMarkdownPage[], count: number) {

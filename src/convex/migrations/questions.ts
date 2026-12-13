@@ -1,3 +1,4 @@
+import { syncDecision } from '../questions/decisionIndex';
 import { syncManualLinks } from '../questions/documentLinks';
 import { v } from 'convex/values';
 import { internalMutation, internalQuery } from '../_generated/server';
@@ -365,6 +366,22 @@ export const backfillManualSourceLinks = internalMutation({
 			args,
 			page
 		);
+		return { updated, done: page.isDone, cursor: page.continueCursor };
+	}
+});
+
+/** Build class-wide duplicate coverage for existing questions, including uncited ones. */
+export const backfillStudioDecisions = internalMutation({
+	args: pagedArgs,
+	returns: v.object({ updated: v.number(), done: v.boolean(), cursor: v.string() }),
+	handler: async (ctx, args) => {
+		const page = await ctx.db.query('question').paginate({
+			cursor: args.cursor ?? null,
+			numItems: Math.max(1, Math.min(100, args.batchSize ?? 75))
+		});
+		let updated = 0;
+		for (const q of page.page) if (await syncDecision(ctx, q)) updated++;
+		await scheduleNextPage(ctx, internal.migrations.questions.backfillStudioDecisions, args, page);
 		return { updated, done: page.isDone, cursor: page.continueCursor };
 	}
 });

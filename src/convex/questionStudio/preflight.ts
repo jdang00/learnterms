@@ -1,17 +1,19 @@
+import { courseMatcher } from './courseCoverage';
 import { v } from 'convex/values';
 import { authCuratorQuery } from '../authQueries';
 import { requireClassAccess } from '../access';
-import { scoreDuplicateRisk, stemSimilarity, answerText } from './duplicates';
+import { duplicateScorer, stemSimilarity, answerText } from './duplicates';
 import { cleanPlainText } from './text';
 import type { ExistingQuestionSummary, CandidateQuestion } from './shared';
-import { candidateRows, moduleInventory } from './inventory';
-import { MAX_QUESTIONS_PER_MODULE } from './shared';
+import { candidateRows, moduleInventory, selectionRisks } from './inventory';
+import { MAX_QUESTIONS_PER_MODULE, MAX_GENERATED_QUESTIONS } from './shared';
 
 export const getCoverage = authCuratorQuery({
 	args: { moduleId: v.id('module'), documentId: v.id('contentLib') },
 	returns: v.object({
 		moduleCount: v.number(),
 		relatedCount: v.number(),
+		courseCount: v.number(),
 		relatedLimited: v.boolean(),
 		room: v.number(),
 		pending: v.number(),
@@ -31,11 +33,12 @@ export const getCoverage = authCuratorQuery({
 			moduleCount,
 			relatedCount,
 			relatedLimited,
+			courseQuestions,
 			existingQuestions,
 			pendingCandidates,
 			reservedObjectives,
 			assignedPages
-		} = await moduleInventory(ctx, args);
+		} = await moduleInventory(ctx, args, true);
 		const pages = new Map<
 			number,
 			{ page: number; saved: number; pending: number; active: boolean }
@@ -55,6 +58,7 @@ export const getCoverage = authCuratorQuery({
 			moduleCount,
 			relatedCount,
 			relatedLimited,
+			courseCount: courseQuestions.length,
 			room: Math.max(0, MAX_QUESTIONS_PER_MODULE - (module.questionCount ?? moduleCount)),
 			pending: pendingCandidates.length,
 			assigned: reservedObjectives.length,
@@ -90,11 +94,16 @@ export const compareCandidate = authCuratorQuery({
 		const rows = await candidateRows(ctx, jobId);
 		const candidate = rows.find((r) => r.index === candidateIndex)?.candidate;
 		if (!candidate || !Number.isSafeInteger(candidateIndex)) throw Error('Question not found');
-		const { existingQuestions, pendingCandidates } = await moduleInventory(ctx, {
-			jobId,
-			moduleId: job.moduleId,
-			documentId: job.documentId
-		});
+		const { existingQuestions, courseQuestions, pendingCandidates } = await moduleInventory(
+			ctx,
+			{
+				jobId,
+				moduleId: job.moduleId,
+				documentId: job.documentId
+			},
+			true
+		);
+		const scoreDuplicateRisk = duplicateScorer();
 		function measure(q: ExistingQuestionSummary | CandidateQuestion, origin: string) {
 			const saved = '_id' in q;
 			const { risk } = saved
@@ -122,6 +131,17 @@ export const compareCandidate = authCuratorQuery({
 			...existingQuestions.map((q) =>
 				measure(q, q.status === 'published' ? 'Published' : 'Saved draft')
 			),
+			...courseMatcher(courseQuestions)(candidate).map(({ question, risk, score }) => ({
+				origin:
+					question.courseModule +
+					' · ' +
+					(question.status === 'published' ? 'Published' : 'Saved draft'),
+				risk,
+				score,
+				stem: question.stem,
+				pages: [],
+				answer: answerText(question)
+			})),
 			...pendingCandidates.map((q) => measure(q, 'Other open run')),
 			...rows
 				.filter(
@@ -136,5 +156,55 @@ export const compareCandidate = authCuratorQuery({
 			.sort((a, b) => rank[b.risk] - rank[a.risk] || b.score - a.score)
 			.slice(0, 4)
 			.map(({ score: _score, ...q }) => q);
+	}
+});
+
+export const checkSelection = authCuratorQuery({
+	args: { jobId: v.id('questionStudioJobs'), candidateIndexes: v.array(v.number()) },
+	returns: v.object({
+		high: v.array(v.number()),
+		medium: v.array(v.number()),
+		limited: v.boolean()
+	}),
+	handler: async (ctx, { jobId, candidateIndexes }) => {
+		const job = await ctx.db.get(jobId);
+		if (
+			!job ||
+			job.dismissedAt ||
+			job.status !== 'ready' ||
+			job.createdByUserId !== ctx.user._id ||
+			(ctx.user.role !== 'dev' && job.cohortId !== ctx.user.cohortId)
+		)
+			throw Error('Run unavailable');
+		const module = await ctx.db.get(job.moduleId);
+		if (!module || module.deletedAt) throw Error('Module not found');
+		const course = await requireClassAccess(ctx, ctx.user, module.classId);
+		const source = await ctx.db.get(job.documentId);
+		if (
+			!source ||
+			source.deletedAt ||
+			source.cohortId !== course.cohortId ||
+			source.metadata?.indexedAt !== job.sourceIndexedAt
+		)
+			throw Error('Source changed');
+		if (!candidateIndexes.length || candidateIndexes.length > MAX_GENERATED_QUESTIONS)
+			throw Error('Selection unavailable');
+		const wanted = new Set(candidateIndexes);
+		const picks = (await candidateRows(ctx, jobId)).filter(
+			({ index }) =>
+				wanted.has(index) &&
+				!job.skippedCandidateIndexes?.includes(index) &&
+				!job.savedCandidateIndexes?.includes(index)
+		);
+		if (!picks.length || picks.length !== candidateIndexes.length)
+			throw Error('Selection unavailable');
+		return selectionRisks(
+			await moduleInventory(
+				ctx,
+				{ jobId, moduleId: job.moduleId, documentId: job.documentId },
+				true
+			),
+			picks
+		);
 	}
 });

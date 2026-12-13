@@ -18,7 +18,7 @@ import { finishProduction, queueFinalCheck } from './completion';
 import { revisit } from './revisit';
 import { closeWorkerState, insertGenerationJobEvent } from './jobRows';
 import { expireIfDue } from './deadline';
-import { scoreDuplicateRisk } from './duplicates';
+import { duplicateScorer } from './duplicates';
 import { mechanicalCandidateGate } from './candidates';
 import { cleanPlainText } from './text';
 import { HARNESS_VERSION } from './quality';
@@ -40,11 +40,12 @@ export const reserveIdeas = internalMutation({
 			(await expireIfDue(ctx, job))
 		)
 			return null;
-		const inventory = await moduleInventory(ctx, jobWithId(job));
+		const inventory = await moduleInventory(ctx, jobWithId(job), true);
 		const avoid = [
 			...inventory.reservedObjectives,
 			...inventory.pendingCandidates.map(coverageText),
-			...inventory.existingQuestions.map(coverageText)
+			...inventory.existingQuestions.map(coverageText),
+			...inventory.courseQuestions.map(coverageText)
 		];
 		const exclude = [
 			...inventory.reservedObjectives,
@@ -86,10 +87,12 @@ export const installPlan = internalMutation({
 			(await expireIfDue(ctx, job))
 		)
 			return null;
-		const inventory = await moduleInventory(ctx, jobWithId(job));
-		const avoid = [...inventory.existingQuestions, ...inventory.pendingCandidates].flatMap((q) =>
-			q.objective ? [q.objective] : []
-		);
+		const inventory = await moduleInventory(ctx, jobWithId(job), true);
+		const avoid = [
+			...inventory.existingQuestions,
+			...inventory.pendingCandidates,
+			...inventory.courseQuestions
+		].flatMap((q) => (q.objective ? [q.objective] : []));
 		const { spare } = selectWave(objectives, job.requestedCounts!, 0, [
 			...avoid,
 			...inventory.reservedObjectives
@@ -102,6 +105,9 @@ export const installPlan = internalMutation({
 			' module questions, ' +
 			(inventory.relatedCount
 				? inventory.relatedCount + ' from this source in other modules, '
+				: '') +
+			(inventory.courseQuestions.length
+				? inventory.courseQuestions.length + ' other class questions, '
 				: '') +
 			inventory.pendingCandidates.length +
 			' unsaved drafts and ' +
@@ -214,11 +220,13 @@ export const nextWave = internalMutation({
 				job,
 				finalCheck,
 				candidates.length,
-				blocked
-					? 'The model budget or provider limit stopped this run.'
-					: exhausted
-						? 'The attempt limit was reached.'
-						: undefined
+				candidates.length >= job.requestedCount
+					? undefined
+					: blocked
+						? 'The model budget or provider limit stopped this run.'
+						: exhausted
+							? 'The attempt limit was reached.'
+							: undefined
 			);
 			return [];
 		}
@@ -346,6 +354,7 @@ export const commitBatch = internalMutation({
 		let blocked = 0;
 		const assigned = job.plan!.topicAllocations.filter((a) => a.taskId === batch.taskId);
 		const used = new Set<string>();
+		const scoreDuplicateRisk = duplicateScorer();
 		for (const item of candidates) {
 			const assignment = assigned.find((a) => a.topicId === item.topicId);
 			const allowed = p.supportPages?.[batch.questionType] ?? assignment?.sourcePages ?? [];

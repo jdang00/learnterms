@@ -1,6 +1,8 @@
+import { courseMatcher, includeCourseMatches } from './courseCoverage';
+import { syncDecision } from '../questions/decisionIndex';
 import { authCuratorMutation } from '../authQueries';
 import { reviewFlags } from './checks';
-import { candidateRows, moduleInventory } from './inventory';
+import { candidateRows, moduleInventory, selectionRisks } from './inventory';
 import { ConvexError, v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
@@ -9,7 +11,7 @@ import { applyQuestionCreationDeltaAndEvaluateBadges } from '../badgeEngine';
 import { adjustModuleQuestionCount } from '../moduleStats';
 import { assertSaveAccess, getActor } from './authorization';
 import { candidateToQuestionInsert, mechanicalCandidateGate } from './candidates';
-import { scoreDuplicateRisk } from './duplicates';
+import { duplicateScorer, scoreDuplicateRisk } from './duplicates';
 import { hydrateGenerationJob } from './jobRows';
 import { answerPosition, assertStandaloneRationale } from './presentation';
 import { HARNESS_VERSION } from './quality';
@@ -91,24 +93,31 @@ export const editCandidate = mutation({
 		};
 		if (!mechanicalCandidateGate(candidate).pass)
 			throw Error('Check the answer, wording and cited pages.');
-		const inventory = await moduleInventory(ctx, {
-			jobId: job._id,
-			moduleId: job.moduleId,
-			documentId: job.documentId
-		});
-		const duplicate = scoreDuplicateRisk(candidate, inventory.existingQuestions, [
-			...inventory.pendingCandidates,
-			...rows
-				.filter(
-					(r) =>
-						r._id !== row._id &&
-						!job.savedCandidateIndexes?.includes(r.index) &&
-						!job.skippedCandidateIndexes?.includes(r.index)
-				)
-				.map((r) => r.candidate)
-		]);
+		const inventory = await moduleInventory(
+			ctx,
+			{
+				jobId: job._id,
+				moduleId: job.moduleId,
+				documentId: job.documentId
+			},
+			true
+		);
+		const duplicate = includeCourseMatches(
+			scoreDuplicateRisk(candidate, inventory.existingQuestions, [
+				...inventory.pendingCandidates,
+				...rows
+					.filter(
+						(r) =>
+							r._id !== row._id &&
+							!job.savedCandidateIndexes?.includes(r.index) &&
+							!job.skippedCandidateIndexes?.includes(r.index)
+					)
+					.map((r) => r.candidate)
+			]),
+			courseMatcher(inventory.courseQuestions)(candidate)
+		);
 		if (duplicate.risk === 'high')
-			throw Error('This edit would repeat a question in this module or an open run.');
+			throw Error('This edit would repeat a question in this class or an open run.');
 		candidate.duplicateRisk = duplicate.risk;
 		candidate.similarQuestionIds = duplicate.similarQuestionIds;
 		await ctx.db.patch(row._id, {
@@ -226,12 +235,14 @@ export const saveSelectedCandidates = mutation({
 			);
 		}
 
-		const {
-			questions: existing,
-			existingQuestions: existingSummaries,
-			pendingCandidates,
-			nextOrder: order
-		} = await moduleInventory(ctx, args);
+		const inventory = await moduleInventory(ctx, args, true);
+		const { questions: existing, nextOrder: order } = inventory;
+		const current = selectionRisks(
+			inventory,
+			candidates.map((candidate, i) => ({ candidate, index: args.candidateIndexes[i] }))
+		);
+		const compare = duplicateScorer();
+		const earlier: typeof inventory.existingQuestions = [];
 		let nextOrder = order;
 		const status = args.status ?? 'draft';
 		const insertedIds: Id<'question'>[] = [];
@@ -259,8 +270,10 @@ export const saveSelectedCandidates = mutation({
 			if (candidate.metadata.sourceDocumentId !== args.documentId) {
 				throw new Error('Candidate source document does not match this save request');
 			}
-			const duplicate = scoreDuplicateRisk(candidate, existingSummaries, pendingCandidates);
-			if (duplicate.risk === 'high') {
+			if (
+				current.high.includes(args.candidateIndexes[i]) ||
+				compare(candidate, earlier).risk === 'high'
+			) {
 				conflicts.push(args.candidateIndexes[i]);
 				continue;
 			}
@@ -276,8 +289,9 @@ export const saveSelectedCandidates = mutation({
 				status,
 				searchText: insert.searchText.replace(' draft ', ` ${status} `)
 			});
+			await syncDecision(ctx, id);
 			insertedIds.push(id);
-			existingSummaries.push({
+			earlier.push({
 				_id: id,
 				stem: insert.stem,
 				options: insert.options.map((option) => `${option.id}:${option.text}`),
@@ -292,6 +306,10 @@ export const saveSelectedCandidates = mutation({
 
 		// One transaction rolls back the whole batch and reports every conflicting pick.
 		if (conflicts.length) throw new ConvexError({ code: 'STUDIO_OVERLAP', indexes: conflicts });
+		if (status === 'published' && current.medium.some((i) => !args.confirmedFlags?.includes(i)))
+			throw new ConvexError(
+				'Coverage changed. Reopen Publish and check the new possible overlaps.'
+			);
 		if (insertedIds.length > 0) {
 			await adjustModuleQuestionCount(
 				ctx,
@@ -356,11 +374,15 @@ export const setSkipped = authCuratorMutation({
 		const next = new Set(job.skippedCandidateIndexes);
 		if (skipped) next.add(candidateIndex);
 		else {
-			const inventory = await moduleInventory(ctx, {
-				jobId,
-				moduleId: job.moduleId,
-				documentId: job.documentId
-			});
+			const inventory = await moduleInventory(
+				ctx,
+				{
+					jobId,
+					moduleId: job.moduleId,
+					documentId: job.documentId
+				},
+				true
+			);
 			const pendingHere = (await candidateRows(ctx, jobId))
 				.filter(
 					(r) =>
@@ -370,6 +392,7 @@ export const setSkipped = authCuratorMutation({
 				)
 				.map((r) => r.candidate);
 			if (
+				courseMatcher(inventory.courseQuestions)(row.candidate)[0]?.risk === 'high' ||
 				scoreDuplicateRisk(row.candidate, inventory.existingQuestions, [
 					...inventory.pendingCandidates,
 					...pendingHere

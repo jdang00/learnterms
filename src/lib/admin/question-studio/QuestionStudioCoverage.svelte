@@ -76,12 +76,20 @@
 		{:else}
 			<p class="text-warning-ink">These pages have too little extracted text to assess coverage.</p>
 		{/if}
+		{#if inventory.courseCount}
+			<p class="text-muted-foreground">
+				Studio checks {inventory.courseCount} additional {inventory.courseCount === 1
+					? 'question'
+					: 'questions'} across this class for repeats, including uncited work. Only direct citations
+				count toward page coverage.
+			</p>
+		{/if}
 		{#if inventory.relatedCount || inventory.relatedLimited}
 			<p class="text-muted-foreground">
 				Includes {inventory.relatedCount} saved {inventory.relatedCount === 1
 					? 'question'
 					: 'questions'} from this source in other modules of the class.{inventory.relatedLimited
-					? ' Only recent work from other modules is included.'
+					? ' Coverage from other modules is partial.'
 					: ''}
 			</p>
 		{/if}

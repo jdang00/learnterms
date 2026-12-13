@@ -199,6 +199,12 @@ export type ExistingQuestionSummary = {
 	questionType?: QuestionType;
 };
 
+export type WorkerContext = {
+	document: Doc<'contentLib'>;
+	exclusions: string[];
+	reservedObjectives: string[];
+};
+
 export type GenerationContext = {
 	user: { _id: Id<'users'>; role?: 'dev' | 'admin' | 'curator'; cohortId?: Id<'cohort'> };
 	document: Doc<'contentLib'>;

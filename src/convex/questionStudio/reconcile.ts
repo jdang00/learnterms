@@ -1,3 +1,4 @@
+import { readCourseCoverage, courseMatcher, includeCourseMatches } from './courseCoverage';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import { internalAction, internalMutation } from '../_generated/server';
@@ -8,7 +9,7 @@ import { candidateRows, MAX_QUEUE } from './inventory';
 import { insertGenerationJobEvent } from './jobRows';
 import { reviewCoverage } from './setReview';
 import { retryConflict } from './retry';
-import type { GenerationContext, GenerationJobSnapshot } from './shared';
+import type { WorkerContext, GenerationJobSnapshot } from './shared';
 
 export const reviewWave = internalAction({
 	args: { jobId: v.id('questionStudioJobs'), clerkUserId: v.string() },
@@ -25,20 +26,17 @@ export const reviewWave = internalAction({
 		let removed: { topicId: string; reason: string }[] = [];
 		let warning: string | undefined;
 		try {
-			const context: GenerationContext = await ctx.runQuery(
-				internal.questionStudio.context.getGenerationContext,
+			const context: WorkerContext = await ctx.runQuery(
+				internal.questionStudio.context.getWorkerContext,
 				{
 					jobId,
 					clerkUserId,
 					moduleId: job.moduleId,
-					documentId: job.documentId
+					documentId: job.documentId,
+					includeCourse: true
 				}
 			);
-			const earlier = [
-				...job.candidates.slice(0, screenedCount),
-				...context.existingQuestions,
-				...(context.pendingCandidates ?? [])
-			];
+			const earlier = [...job.candidates.slice(0, screenedCount), ...context.exclusions];
 			removed = await reviewCoverage(
 				fresh,
 				earlier,
@@ -90,6 +88,31 @@ export const applyReview = internalMutation({
 			return null;
 		const rows = await candidateRows(ctx, jobId, true);
 		if (!job.requestedCounts) return null;
+		const match = courseMatcher((await readCourseCoverage(ctx, job.moduleId)).items);
+		const changed = new Set<string>();
+		for (const row of rows.slice(screenedCount)) {
+			const candidate = row.candidate;
+			const result = match(candidate);
+			if (!result.length) continue;
+			if (result[0].risk === 'high') {
+				removed.push({
+					topicId: candidate.topicId,
+					reason:
+						'The same question and answer or teaching rule already appears in another module of this class.'
+				});
+			} else {
+				const next = includeCourseMatches(
+					{ risk: candidate.duplicateRisk, similarQuestionIds: candidate.similarQuestionIds },
+					result
+				);
+				row.candidate = {
+					...candidate,
+					duplicateRisk: next.risk,
+					similarQuestionIds: next.similarQuestionIds
+				};
+				changed.add(candidate.topicId);
+			}
+		}
 		const repeatIds = new Set(removed.map((r) => r.topicId));
 		const selected = choosePortfolio(
 			rows
@@ -117,8 +140,11 @@ export const applyReview = internalMutation({
 				if (review) await ctx.db.delete(review._id);
 				continue;
 			}
-			if (row.index !== index) {
-				await ctx.db.patch(row._id, { index });
+			if (row.index !== index || changed.has(row.candidate.topicId)) {
+				await ctx.db.patch(row._id, {
+					index,
+					...(changed.has(row.candidate.topicId) ? { candidate: row.candidate } : {})
+				});
 				if (review)
 					await ctx.db.patch(review._id, {
 						candidateIndex: index,

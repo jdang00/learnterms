@@ -11,6 +11,7 @@
 			'src/lib/admin/question-studio/QuestionStudioRelated.svelte',
 			'src/lib/admin/question-studio/QuestionStudioYield.svelte',
 			'src/lib/admin/question-studio/QuestionStudioRunStage.svelte',
+			'src/lib/admin/question-studio/QuestionStudioPublish.svelte',
 			'src/lib/admin/question-studio/QuestionStudioCandidateInspector.svelte',
 			'src/convex/questionStudio/workflow.ts'
 		]
@@ -268,6 +269,7 @@
 		inventory={{
 			moduleCount: 37,
 			relatedCount: 3,
+			courseCount: 126,
 			relatedLimited: false,
 			pending: 2,
 			assigned: 3,
@@ -388,6 +390,11 @@
 			{candidates}
 			{reviews}
 			selectedCandidateIndexes={selected}
+			publishExample={{
+				high: phase === 'Partial' && selected.has(1) ? [1] : [],
+				medium: selected.has(0) ? [0] : [],
+				limited: phase === 'Partial'
+			}}
 			savedIndexes={saved}
 			selectedIndex={active}
 			isSaving={false}

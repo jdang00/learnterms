@@ -9,6 +9,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import QuestionStudioCandidateEditor from './QuestionStudioCandidateEditor.svelte';
 	import QuestionStudioWhyThis from './QuestionStudioWhyThis.svelte';
+	import { wordingConcern } from '../../../convex/questionStudio/checks';
 	import { candidateConcern } from './questionStudioRun';
 	import { sanitizeHtml } from '#lib/utils/sanitizeHtml.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -72,6 +73,7 @@
 			: undefined
 	);
 
+	const caution = $derived(suggested ? wordingConcern(suggested) : undefined);
 	function setEditing(value: boolean) {
 		editing = value;
 		if (!value) useSuggestion = false;
@@ -288,6 +290,7 @@
 								? 'Suggested revision'
 								: 'Suggested rationale'}
 						</h3>
+						{#if caution}<p class="text-xs font-medium text-warning-ink">{caution.note}</p>{/if}
 						{#if review?.revisedStem}
 							<p class="text-sm font-medium leading-relaxed">
 								<!-- eslint-disable-next-line svelte/no-at-html-tags -->

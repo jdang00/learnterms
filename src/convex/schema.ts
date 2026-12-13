@@ -9,7 +9,7 @@ import {
 	questionStudioWorkerState,
 	questionStudioCandidateReview,
 	productionValidator,
-	scopeValidator,
+	studioInputTable,
 	topicInputValidator
 } from './questionStudio/validators';
 import { gradeEntryRules } from './gradeCalculatorTypes';
@@ -20,6 +20,7 @@ import { questionAssistRunsTable } from './questionAssist/validators';
 import { printDocumentsTable } from './print/validators';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
+import { questionDocumentLinks, questionDecisions } from './questions/coverageTables';
 
 const quickLink = v.object({
 	title: v.string(),
@@ -265,12 +266,8 @@ export default defineSchema({
 			searchField: 'searchText',
 			filterFields: ['moduleId']
 		}),
-	questionDocumentLinks: defineTable({
-		documentId: v.id('contentLib'),
-		questionId: v.id('question')
-	})
-		.index('by_document', ['documentId'])
-		.index('by_question', ['questionId']),
+	questionDocumentLinks,
+	questionDecisions,
 	questionMedia: defineTable({
 		// Legacy URLs are retained. R2 URLs are resolved from their key on read.
 		url: v.string(),
@@ -885,11 +882,9 @@ export default defineSchema({
 		.index('by_documentId_pageRange', ['documentId', 'startPage', 'endPage'])
 		.index('by_cohortId', ['cohortId']),
 	questionAssistRuns: questionAssistRunsTable,
-	questionStudioJobInputs: defineTable({
-		jobId: v.id('questionStudioJobs'),
-		scope: scopeValidator
-	}).index('by_jobId', ['jobId']),
+	questionStudioJobInputs: studioInputTable,
 	questionStudioJobs: defineTable({
+		classId: v.optional(v.id('class')),
 		pending: v.optional(v.boolean()),
 		production: v.optional(productionValidator),
 		sourceMode: v.optional(v.union(v.literal('topics'), v.literal('pages'))),
@@ -935,6 +930,7 @@ export default defineSchema({
 		completedAt: v.optional(v.number())
 	})
 		.index('by_createdByUserId', ['createdByUserId'])
+		.index('by_open_class', ['classId', 'pending', 'dismissedAt'])
 		.index('by_open_document', ['documentId', 'pending', 'dismissedAt'])
 		.index('by_open_module', ['moduleId', 'pending', 'dismissedAt', 'status'])
 		.index('by_open_creator', ['createdByUserId', 'pending', 'dismissedAt', 'status'])

@@ -87,6 +87,7 @@ export const createGenerationJob = mutation({
 		if (open.length >= MAX_OPEN_PER_CREATOR || shared.length >= MAX_OPEN_PER_MODULE)
 			throw Error('Save or close an open run before starting another.');
 		const jobId = await ctx.db.insert('questionStudioJobs', {
+			classId: classDoc._id,
 			documentId: args.documentId,
 			moduleId: args.moduleId,
 			cohortId: classDoc.cohortId,

@@ -1,3 +1,4 @@
+import { indirectExplanation } from './checks';
 import { optionIds } from './solution';
 import { z } from 'zod/v4';
 import { STAGE_MODELS, type ClaudeModel } from '../aiModels';
@@ -38,6 +39,23 @@ type Verdict = {
 	caseClue?: string;
 };
 
+/** A second explanation is only a proposal until it passes a fresh proof. */
+function alternativeForProof(
+	pair: { a: string; b: string },
+	review: z.infer<typeof schema>['reviews'][number]
+) {
+	const first = review.bestExplanation === 'a';
+	const alternate = first ? pair.b : pair.a;
+	if (
+		review.bestExplanation === 'neither' ||
+		!indirectExplanation(first ? pair.a : pair.b) ||
+		(first ? review.unsupportedB : review.unsupportedA)?.trim() ||
+		indirectExplanation(alternate)
+	)
+		return {};
+	return { revision: alternate };
+}
+
 /** Alternate the position of the second explanation. Neither author may approve their own work. */
 export async function checkTeaching(
 	entries: TeachingEntry[],
@@ -71,6 +89,7 @@ export async function checkTeaching(
 			'Independently look for one ungrounded clause in each explanation. For unsupportedA and unsupportedB, copy such a clause or state the missing justification. Use null if and only if EVERY clause follows. Use no commentary in a null field. Look especially at the final sentence, mechanisms of alternatives, common causal stories, and stronger qualifiers (may versus always, consider versus confirm). Do not treat the author’s premises as facts. Direct application and elementary arithmetic are allowed. An unsupported explanation may never be selected.',
 			'Write decisiveFact as a short plain-language description of the relationship this question actually tests. Leave out answer letters, option positions, grading commentary and unsupported planning guesses. Exclude passages explicitly marked as not testable.',
 			'Name the decisive fact and the letter label (closestId) of the closest plausible wrong option, always different from keyId. Check the stem and key first. Mark supported false for hidden assumptions, population drift, reversed direction, invented threshold, excessive certainty or reliance on unseen visuals. Absence from the source cannot rule out a choice.',
+			'A rationale cannot rule out an alternative by saying it was not mentioned, was not named or was not given as an explanation. Prefer a direct statement of when the alternative would fit. If it appears only as an unconnected term, change the example or return neither.',
 			'Do not award support for a statement merely because it sounds sensible. Distinguish a recommendation to consider something from a most likely diagnosis. Watch for changes in time, anatomical labels, exclusivity and extrapolation from a drug class to specific routes. When two explanations teach equally well choose the one with fewer assumptions and more positive evidence for a real rival.',
 			'Compare the alternative explanations a and b. Check every substantive assertion including explanations of wrong answers. Do not accept outside facts, a converse implied by a one-way relationship, a stronger recommendation, or an invented reason to reject a rival. Arithmetic, necessary logical inferences and paraphrases are fine. An acceptable explanation applies the actual rule and resolves the most plausible rival. Select the best fully supported teaching explanation. If neither qualifies return neither, even if both repeat the same error. No advantage for more words.',
 			'Only when the item itself is sound but neither explanation passes, propose a revision. Preserve the supported core and cut unsupported details. In 22–45 words, apply the rule and resolve one real confusion. No new premises or speculation. Avoid reference to the source, answer letters and terms like distractor, tempting, closest. You may only submit the revision for separate review. Set revision to an empty string otherwise.',
@@ -178,6 +197,7 @@ export async function checkTeaching(
 					issues: [],
 					priority: r.priority,
 					rationale: questions[i][r.bestExplanation],
+					...alternativeForProof(questions[i], r),
 					decisiveFact: r.decisiveFact,
 					caseClue: clue
 				}

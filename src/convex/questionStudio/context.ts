@@ -1,62 +1,79 @@
 import { moduleInventory } from './inventory';
+import { coverageText } from './coverage';
 import { findUserByClerkId } from '../access';
 import { omit } from 'convex-helpers';
-import { v } from 'convex/values';
+import { v, type ObjectType } from 'convex/values';
 import { internal } from '../_generated/api';
-import { action, internalQuery, query } from '../_generated/server';
+import { action, internalQuery, query, type QueryCtx } from '../_generated/server';
 import { getActor } from './authorization';
 import type { DocumentMappingContext } from './shared';
 import { loadMarkdownPages } from './sourceRetrieval';
 import { isSavedMapForSource } from './topicMaps';
 
+const generationArgs = {
+	clerkUserId: v.string(),
+	documentId: v.id('contentLib'),
+	moduleId: v.id('module'),
+	jobId: v.optional(v.id('questionStudioJobs')),
+	includeCourse: v.optional(v.boolean())
+};
+type GenerationArgs = ObjectType<typeof generationArgs>;
+async function generationContext(ctx: QueryCtx, args: GenerationArgs) {
+	const user = await findUserByClerkId(ctx, args.clerkUserId);
+	if (!user) throw new Error('User not found');
+	if (!(user.role === 'dev' || user.role === 'admin' || user.role === 'curator')) {
+		throw new Error('Unauthorized');
+	}
+
+	const document = await ctx.db.get(args.documentId);
+	if (!document || document.deletedAt) throw new Error('Document not found');
+	const ingestionStatus = document.metadata?.ingestionStatus;
+	if (
+		document.metadata?.storageProvider !== 'r2' ||
+		(ingestionStatus !== 'indexed' && ingestionStatus !== 'mapped') ||
+		!document.metadata?.ragEntryId
+	) {
+		throw new Error('Select an indexed or mapped R2 document before using Question Studio');
+	}
+
+	const module = await ctx.db.get(args.moduleId);
+	if (!module || module.deletedAt) throw new Error('Module not found');
+	const classDoc = await ctx.db.get(module.classId);
+	if (!classDoc || classDoc.deletedAt) throw new Error('Class not found');
+	if (classDoc.cohortId !== document.cohortId) {
+		throw new Error('Source document and destination module must be in the same cohort');
+	}
+	if (user.role !== 'dev' && user.cohortId !== classDoc.cohortId) {
+		throw new Error('Unauthorized for this cohort');
+	}
+
+	const { existingQuestions, courseQuestions, pendingCandidates, reservedObjectives } =
+		await moduleInventory(ctx, args, args.includeCourse);
+
+	return {
+		user: { _id: user._id, role: user.role, cohortId: user.cohortId },
+		document,
+		module,
+		classDoc,
+		existingQuestions: [...existingQuestions, ...courseQuestions],
+		pendingCandidates,
+		reservedObjectives
+	};
+}
 export const getGenerationContext = internalQuery({
-	args: {
-		clerkUserId: v.string(),
-		documentId: v.id('contentLib'),
-		moduleId: v.id('module'),
-		jobId: v.optional(v.id('questionStudioJobs'))
-	},
+	args: generationArgs,
+	handler: generationContext
+});
+
+// The workers never need other authors' full options, explanations or source excerpts.
+export const getWorkerContext = internalQuery({
+	args: generationArgs,
 	handler: async (ctx, args) => {
-		const user = await findUserByClerkId(ctx, args.clerkUserId);
-		if (!user) throw new Error('User not found');
-		if (!(user.role === 'dev' || user.role === 'admin' || user.role === 'curator')) {
-			throw new Error('Unauthorized');
-		}
-
-		const document = await ctx.db.get(args.documentId);
-		if (!document || document.deletedAt) throw new Error('Document not found');
-		const ingestionStatus = document.metadata?.ingestionStatus;
-		if (
-			document.metadata?.storageProvider !== 'r2' ||
-			(ingestionStatus !== 'indexed' && ingestionStatus !== 'mapped') ||
-			!document.metadata?.ragEntryId
-		) {
-			throw new Error('Select an indexed or mapped R2 document before using Question Studio');
-		}
-
-		const module = await ctx.db.get(args.moduleId);
-		if (!module || module.deletedAt) throw new Error('Module not found');
-		const classDoc = await ctx.db.get(module.classId);
-		if (!classDoc || classDoc.deletedAt) throw new Error('Class not found');
-		if (classDoc.cohortId !== document.cohortId) {
-			throw new Error('Source document and destination module must be in the same cohort');
-		}
-		if (user.role !== 'dev' && user.cohortId !== classDoc.cohortId) {
-			throw new Error('Unauthorized for this cohort');
-		}
-
-		const { existingQuestions, pendingCandidates, reservedObjectives } = await moduleInventory(
-			ctx,
-			args
-		);
-
+		const { document, existingQuestions, pendingCandidates, reservedObjectives } =
+			await generationContext(ctx, args);
 		return {
-			user: { _id: user._id, role: user.role, cohortId: user.cohortId },
 			document,
-			module,
-			classDoc,
-			existingQuestions,
-			pendingCandidates,
+			exclusions: [...existingQuestions, ...pendingCandidates].map(coverageText),
 			reservedObjectives
 		};
 	}

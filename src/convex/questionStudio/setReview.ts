@@ -1,3 +1,4 @@
+import { neighborIndexes } from './neighbors';
 import { z } from 'zod/v4';
 import { STAGE_MODELS } from '../aiModels';
 import { coverageText, type Objective } from './coverage';
@@ -52,19 +53,16 @@ export async function coordinatePlan(
 		);
 		return pool.filter((o) => keep.has(o));
 	}
-	const terms = new Set(
-		pool.flatMap((o) => o.objective.toLowerCase().match(/[\p{L}\p{N}]{5,}/gu) ?? [])
-	);
-	const existing = avoid
-		.map((text) => ({
-			text,
-			score: (text.toLowerCase().match(/[\p{L}\p{N}]{5,}/gu) ?? []).filter((w) => terms.has(w))
-				.length
-		}))
-		.sort((a, b) => b.score - a.score)
-		.slice(0, 45)
-		.map((row) => row.text)
-		.map((text, i) => ({ id: 'bank' + i, text: text.slice(0, 350) }));
+	const unique = [...new Set(avoid)];
+	const bank =
+		unique.length <= 45
+			? unique
+			: neighborIndexes(
+					pool.map((o) => o.objective),
+					unique,
+					45
+				).map((i) => unique[i]);
+	const existing = bank.map((text, i) => ({ id: 'bank' + i, text: text.slice(0, 350) }));
 	const proposed = pool.map((o, i) => ({ id: 'idea' + i, text: o.type + ' · ' + o.objective }));
 	try {
 		const result = await call({
@@ -92,7 +90,7 @@ export async function coordinatePlan(
 /** The writers run independently. Compare the actual completed questions across all types. */
 export async function reviewCoverage(
 	fresh: CandidateQuestion[],
-	earlier: Array<ExistingQuestionSummary | CandidateQuestion>,
+	earlier: Array<ExistingQuestionSummary | CandidateQuestion | string>,
 	call: QualityCaller
 ) {
 	if (!fresh.length || fresh.length + earlier.length < 2) return [];
@@ -103,28 +101,12 @@ export async function reviewCoverage(
 			Number(b.priority === 'core') - Number(a.priority === 'core')
 	);
 	const proposed = sorted.map((q) => summarize(q, q.topicId));
-	const terms = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu));
-	const focus = proposed.map((q) => terms(q.text));
-	const existing = earlier.map((q, i) => summarize(q, 'bank' + i));
-	// Limit the extra whole-set pass to close neighbors. The indexed mechanical check
-	// at commit and save always compares against the full module.
-	const ranked = existing
-		.map((e) => {
-			const words = [...terms(e.text)];
-			return {
-				e,
-				score: Math.max(
-					...focus.map(
-						(set) =>
-							words.filter((w) => set.has(w)).length / Math.max(1, Math.min(words.length, set.size))
-					)
-				)
-			};
-		})
-		.filter((x) => x.score > 0)
-		.sort((a, b) => b.score - a.score)
-		.slice(0, 96)
-		.map((x) => x.e);
+	const existing = earlier.map((q) => (typeof q === 'string' ? q : coverageText(q)));
+	const ranked = neighborIndexes(
+		proposed.map((q) => q.text),
+		existing,
+		96
+	).map((i) => ({ id: 'bank' + i, text: existing[i] }));
 	const answer = await call({
 		stage: 'coverage',
 		model: fresh.some((q) => q.questionType === 'criticalThinking')

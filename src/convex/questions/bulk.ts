@@ -1,3 +1,4 @@
+import { syncDecision, dropDecision } from './decisionIndex';
 import { forgetManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -84,6 +85,7 @@ async function updateQuestionStatuses(
 				updatedAt: Date.now(),
 				searchText
 			});
+			await syncDecision(ctx, { ...question, status: args.status, options });
 			publishedDelta += publishedUnits(args.status) - publishedUnits(question.status);
 
 			if (args.status === 'published' && question.metadata.generation?.jobId)
@@ -207,6 +209,7 @@ export const bulkInsertQuestions = authCuratorMutation({
 				})
 			});
 
+			await syncDecision(ctx, id);
 			insertedIds.push(id);
 		}
 
@@ -249,6 +252,7 @@ export const bulkDeleteQuestions = authCuratorMutation({
 				}
 
 				await shiftQuestionStats(ctx, [questionToDelete]);
+				await dropDecision(ctx, questionToDelete._id);
 				await forgetManualLinks(ctx, questionToDelete);
 				await ctx.db.delete(questionId);
 				await ctx.scheduler.runAfter(0, internal.stemHighlights.deleteForQuestion, { questionId });

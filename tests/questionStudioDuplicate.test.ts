@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { Id } from '../src/convex/_generated/dataModel';
-import { scoreDuplicateRisk } from '../src/convex/questionStudio/duplicates';
+import {
+	duplicateScorer,
+	matchesObjective,
+	scoreDuplicateRisk
+} from '../src/convex/questionStudio/duplicates';
 import type { CandidateQuestion } from '../src/convex/questionStudio/shared';
 
 function candidate(stem: string, correctAnswer: string, rationale: string): CandidateQuestion {
@@ -53,4 +57,17 @@ describe('Question Studio current-run duplicate scoring', () => {
 
 		expect(scoreDuplicateRisk(unrelated, [], [first]).risk).toBe('low');
 	});
+});
+
+test('a batch reuses text but checks each new candidate and objective against the current inventory', () => {
+	const a = candidate('What is the angle?', '20 degrees', 'Measure the angle in degrees.');
+	const b = candidate('Name the scale', 'Prism', 'Name the scale used to quantify displacement.');
+	const pending = [b];
+	const score = duplicateScorer();
+	expect(score(a, [], pending).risk).toBe('low');
+	pending.push({ ...a });
+	expect(score(a, [], pending).risk).toBe('high');
+	expect(score(a, [], []).risk).toBe('low');
+	expect(matchesObjective([a.stem])('<p>What is the angle?</p>')).toBe(true);
+	expect(matchesObjective([a.stem])(b.stem)).toBe(false);
 });

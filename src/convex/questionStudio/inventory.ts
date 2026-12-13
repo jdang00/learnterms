@@ -1,7 +1,13 @@
+import { readCourseCoverage, courseMatcher, includeCourseMatches } from './courseCoverage';
+import { duplicateScorer } from './duplicates';
 import { citedSources } from '../../lib/utils/questionSources';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
-import { MAX_GENERATED_QUESTIONS, type ExistingQuestionSummary } from './shared';
+import {
+	MAX_GENERATED_QUESTIONS,
+	type CandidateQuestion,
+	type ExistingQuestionSummary
+} from './shared';
 
 // Alternatives stay outside the review range until the set comparison picks winners.
 export const MAX_QUEUE = 3 * MAX_GENERATED_QUESTIONS;
@@ -85,8 +91,9 @@ async function relatedWork(
 	ctx: Reader,
 	args: { moduleId: Id<'module'>; documentId: Id<'contentLib'> }
 ) {
-	const [target, generated, links, active] = await Promise.all([
-		ctx.db.get(args.moduleId),
+	const target = await ctx.db.get(args.moduleId);
+	if (!target || target.deletedAt) throw Error('Module not found');
+	const [generated, links, active, courseRuns] = await Promise.all([
 		ctx.db
 			.query('question')
 			.withIndex('by_generation_document', (q) =>
@@ -105,8 +112,16 @@ async function relatedWork(
 				q.eq('documentId', args.documentId).eq('pending', true).eq('dismissedAt', undefined)
 			)
 			.order('desc')
+			.take(13),
+		ctx.db
+			.query('questionStudioJobs')
+			.withIndex('by_open_class', (q) =>
+				q.eq('classId', target.classId).eq('pending', true).eq('dismissedAt', undefined)
+			)
+			.order('desc')
 			.take(13)
 	]);
+	const open = [...new Map([...active, ...courseRuns].map((row) => [row._id, row])).values()];
 	const manual = await Promise.all(links.slice(0, 160).map((link) => ctx.db.get(link.questionId)));
 	const saved = [
 		...new Map(
@@ -117,15 +132,23 @@ async function relatedWork(
 			)
 		).values()
 	];
-	const ids = [...new Set([...saved, ...active].map((r) => r.moduleId))].filter(
+	const ids = [...new Set([...saved, ...open].map((r) => r.moduleId))].filter(
 		(id) => id !== args.moduleId
 	);
 	const siblings = new Set(
 		(await Promise.all(ids.map((id) => ctx.db.get(id)))).flatMap((m) =>
-			m && !m.deletedAt && m.classId === target?.classId ? [m._id] : []
+			m &&
+			!m.deletedAt &&
+			m.status !== 'archived' &&
+			m.classId === target.classId &&
+			(!m.cohortId || !target.cohortId || m.cohortId === target.cohortId)
+				? [m._id]
+				: []
 		)
 	);
-	const jobs = active.filter((j) => siblings.has(j.moduleId));
+	const jobs = open.filter(
+		(j) => siblings.has(j.moduleId) && (!target.cohortId || j.cohortId === target.cohortId)
+	);
 	const summaries = saved
 		.filter((q) => siblings.has(q.moduleId))
 		.map((q) => summarizeQuestion(q, args.documentId))
@@ -133,13 +156,19 @@ async function relatedWork(
 	return {
 		summaries,
 		jobs: jobs.slice(0, 4),
-		limited: jobs.length > 4 || active.length > 12 || generated.length > 160 || links.length > 160
+		limited:
+			jobs.length > 4 ||
+			active.length > 12 ||
+			courseRuns.length > 12 ||
+			generated.length > 160 ||
+			links.length > 160
 	};
 }
 
 export async function moduleInventory(
 	ctx: Pick<QueryCtx, 'db'>,
-	args: { moduleId: Id<'module'>; documentId: Id<'contentLib'>; jobId?: Id<'questionStudioJobs'> }
+	args: { moduleId: Id<'module'>; documentId: Id<'contentLib'>; jobId?: Id<'questionStudioJobs'> },
+	includeCourse = false
 ) {
 	const questions = await ctx.db
 		.query('question')
@@ -154,6 +183,9 @@ export async function moduleInventory(
 		.filter((q) => !q.deletedAt && q.status !== 'archived')
 		.map((q) => summarizeQuestion(q, args.documentId));
 	const existingQuestions = [...moduleQuestions, ...related.summaries];
+	const course = includeCourse
+		? await readCourseCoverage(ctx, args.moduleId, existingQuestions)
+		: { items: [], limited: false };
 	const jobs = await openModuleJobs(ctx, args.moduleId);
 	if (jobs.length > MAX_OPEN_PER_MODULE)
 		throw Error('Too many open runs. Close a run before trying again.');
@@ -201,7 +233,8 @@ export async function moduleInventory(
 		assignedPages: assignments.flatMap((a) => a.pages),
 		moduleCount: moduleQuestions.length,
 		relatedCount: related.summaries.length,
-		relatedLimited: related.limited,
+		courseQuestions: course.items,
+		relatedLimited: related.limited || course.limited,
 		nextOrder: (questions.at(-1)?.order ?? -1) + 1,
 		questions
 	};
@@ -218,4 +251,25 @@ export function candidateRows(
 			q.eq('jobId', jobId).lt('index', alternates ? MAX_QUEUE : MAX_GENERATED_QUESTIONS)
 		)
 		.take(alternates ? MAX_QUEUE : MAX_GENERATED_QUESTIONS);
+}
+
+/** Recompute risks against other work, both while the publication dialog is open
+ * and in the final write transaction. Selected drafts are checked against one another on insert. */
+export function selectionRisks(
+	inventory: Awaited<ReturnType<typeof moduleInventory>>,
+	picks: { index: number; candidate: CandidateQuestion }[]
+) {
+	const compare = duplicateScorer();
+	const match = courseMatcher(inventory.courseQuestions);
+	const high: number[] = [],
+		medium: number[] = [];
+	for (const { index, candidate } of picks) {
+		const { risk } = includeCourseMatches(
+			compare(candidate, inventory.existingQuestions, inventory.pendingCandidates),
+			match(candidate)
+		);
+		if (risk === 'high') high.push(index);
+		else if (risk === 'medium') medium.push(index);
+	}
+	return { high, medium, limited: inventory.relatedLimited };
 }

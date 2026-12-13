@@ -1,5 +1,5 @@
 import { STAGE_MODELS, type ClaudeModel } from '../aiModels';
-import { isolatedKey, typeIssues, ISOLATED_KEY_NOTE } from './checks';
+import { indirectExplanation, isolatedKey, typeIssues, ISOLATED_KEY_NOTE } from './checks';
 import { verifyRevisions } from './explanationProof';
 import { solveAndExplain } from './solution';
 import { checkTeaching, type TeachingEntry } from './grounding';
@@ -190,6 +190,7 @@ export async function authorBatch(
 			const r = reviews.get(slot.slotId);
 			if (
 				!r?.revision ||
+				indirectExplanation(r.revision) ||
 				structuralIssues({ ...draft, rationale: r.revision }, slot, r.caseClue).length
 			)
 				return [];

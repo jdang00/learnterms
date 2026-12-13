@@ -163,6 +163,10 @@ test('unflagged bulk selection excludes edits, pending checks, overlap and earli
 	run.skippedCandidateIndexes = [2];
 	run.savedCandidateIndexes = [3];
 	run.candidates.forEach((q, i) => {
+		q.stem = 'Which distance is smaller?';
+		q.rationale = 'The shorter separation gives the smaller distance.';
+		q.options = ['1 m', '2 m', '3 m', '4 m'];
+		q.correctAnswers = ['1 m'];
 		q.duplicateRisk = i === 4 ? 'medium' : 'low';
 		q.metadata.reviewMode = 'independent';
 		if (i === 5) q.metadata.curatorEditedAt = 1;
@@ -176,6 +180,10 @@ test('unflagged bulk selection excludes edits, pending checks, overlap and earli
 		editorialNote: i === 6 ? 'Check claim' : undefined
 	}));
 	expect(unflaggedPicks(run, reviews)).toEqual([0]);
+	const original = run.candidates[0].rationale;
+	run.candidates[0].rationale = 'The other lengths are not given as alternatives.';
+	expect(unflaggedPicks(run, reviews)).toEqual([]);
+	run.candidates[0].rationale = original;
 	expect(unflaggedPicks(run, [])).toEqual([]);
 	pass.checked--;
 	expect(unflaggedPicks(run, reviews)).toEqual([]);

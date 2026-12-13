@@ -1,3 +1,4 @@
+import { syncDecision, dropDecision } from './decisionIndex';
 import { syncManualLinks, forgetManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -115,6 +116,7 @@ export const insertQuestion = authCuratorMutation({
 			correctAnswers: correctAnswerIds,
 			searchText
 		});
+		await syncDecision(ctx, id);
 		if (validSources.length) await syncManualLinks(ctx, id, metadata);
 		await attachQuestionImages(ctx, id, images ?? []);
 		await adjustModuleQuestionCount(
@@ -193,6 +195,7 @@ export const createQuestion = authCuratorMutation({
 			searchText,
 			...(createdBy && { createdBy })
 		});
+		await syncDecision(ctx, id);
 		await adjustModuleQuestionCount(ctx, args.moduleId, 1, publishedUnits(args.status));
 		await applyQuestionCreationBadgesForActor(ctx, ctx.user, args.moduleId, 1);
 		return id;
@@ -322,6 +325,7 @@ export const updateQuestion = authCuratorMutation({
 			searchText
 		});
 
+		await syncDecision(ctx, args.questionId);
 		await attachQuestionImages(ctx, args.questionId, args.images ?? []);
 		const publishedDelta =
 			publishedUnits(args.status.toLowerCase()) - publishedUnits(questionToUpdate.status);
@@ -356,6 +360,7 @@ export const deleteQuestion = authCuratorMutation({
 		}
 
 		await shiftQuestionStats(ctx, [questionToDelete]);
+		await dropDecision(ctx, questionToDelete._id);
 		await forgetManualLinks(ctx, questionToDelete);
 		await ctx.db.delete(args.questionId);
 		await ctx.scheduler.runAfter(0, internal.stemHighlights.deleteForQuestion, {

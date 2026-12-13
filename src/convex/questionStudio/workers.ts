@@ -20,7 +20,7 @@ import { searchExemplars } from './exemplarBank';
 import { exemplarTiers } from './exemplars';
 import { retryConflict } from './retry';
 import { captureTelemetry } from './runtime';
-import type { CandidateQuestion, GenerationContext, GenerationJobSnapshot } from './shared';
+import type { CandidateQuestion, WorkerContext, GenerationJobSnapshot } from './shared';
 
 const base = { jobId: v.id('questionStudioJobs'), clerkUserId: v.string() };
 async function load(
@@ -35,18 +35,20 @@ async function load(
 	);
 	if (!job?.production || !job.requestedCounts || job.status !== 'running' || job.dismissedAt)
 		return null;
-	const context: GenerationContext = await ctx.runQuery(
-		internal.questionStudio.context.getGenerationContext,
-		{ jobId, clerkUserId, moduleId: job.moduleId, documentId: job.documentId }
+	const context: WorkerContext = await ctx.runQuery(
+		internal.questionStudio.context.getWorkerContext,
+		{
+			jobId,
+			clerkUserId,
+			moduleId: job.moduleId,
+			documentId: job.documentId,
+			includeCourse: workerIndex < 0
+		}
 	);
 	if (job.sourceIndexedAt !== context.document.metadata?.indexedAt)
 		throw Error('Source changed during this run.');
 	const pages = await loadMarkdownPages(context.document);
-	const avoid = [
-		...context.existingQuestions,
-		...(context.pendingCandidates ?? []),
-		...job.candidates
-	].map(coverageText);
+	const avoid = [...context.exclusions, ...job.candidates.map(coverageText)];
 	const caller = meteredCaller(ctx, {
 		jobId,
 		clerkUserId,
@@ -116,7 +118,7 @@ export const prepare = internalAction({
 			counts,
 			focus,
 			topics,
-			avoid: [...avoid, ...(context.reservedObjectives ?? [])]
+			avoid: [...avoid, ...context.reservedObjectives]
 		};
 		if (refresh) {
 			const topicsCovered = job.candidates.flatMap((c) => c.sourcePageNumbers);
@@ -211,7 +213,7 @@ async function runBatch(
 				return i < workerIndex && !job.completedWorkers?.includes(i);
 			})
 			.map((a) => a.notes);
-		const reserved = [...prior, ...(context.reservedObjectives ?? [])];
+		const reserved = [...prior, ...context.reservedObjectives];
 		const result = await draftBatch(
 			{
 				allocations,

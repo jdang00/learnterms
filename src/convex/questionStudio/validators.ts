@@ -1,3 +1,4 @@
+import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
 export const questionStudioQuestionType = v.union(
 	v.literal('learn'),
@@ -22,6 +23,11 @@ export const scopeValidator = v.object({
 	startPage: v.optional(v.number()),
 	endPage: v.optional(v.number())
 });
+
+export const studioInputTable = defineTable({
+	jobId: v.id('questionStudioJobs'),
+	scope: scopeValidator
+}).index('by_jobId', ['jobId']);
 
 // Legacy fields remain optional so stored drafts and jobs stay readable.
 export const questionStudioReasoningOrder = v.union(

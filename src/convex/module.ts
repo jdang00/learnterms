@@ -1,3 +1,4 @@
+import { dropDecision } from './questions/decisionIndex';
 import { forgetManualLinks } from './questions/documentLinks';
 import {
 	requireClassAccess,
@@ -275,6 +276,7 @@ export const deleteModule = authAdminMutation({
 			.collect();
 
 		for (const question of questions) {
+			await dropDecision(ctx, question._id);
 			await forgetManualLinks(ctx, question);
 			await ctx.db.delete(question._id);
 			await ctx.scheduler.runAfter(0, internal.questionNotes.deleteForQuestion, {

@@ -902,6 +902,7 @@ test('only the owner can skip or restore and only staff in the cohort can read S
 			moduleId: ids.moduleId,
 			cohortId: ids.cohortId,
 			createdByUserId: ids.adminId,
+			sourceIndexedAt: 1,
 			kind: 'candidate_generation',
 			status: 'ready',
 			statusText: 'Ready',
@@ -948,6 +949,15 @@ test('only the owner can skip or restore and only staff in the cohort can read S
 				metadata: { model: 'fixture', sourceDocumentId: job!.documentId }
 			}
 		});
+	});
+	const selection = api.questionStudio.preflight.checkSelection;
+	const picks = { jobId, candidateIndexes: [0] };
+	for (const actor of [t, student, curator, outside])
+		await expect(actor.query(selection, picks)).rejects.toThrow();
+	await expect(admin.query(selection, picks)).resolves.toEqual({
+		high: [],
+		medium: [0],
+		limited: false
 	});
 	const compare = api.questionStudio.preflight.compareCandidate;
 	for (const caller of [t, student, outside])

@@ -10,12 +10,8 @@
 		unflaggedPicks,
 		type SkipDraft
 	} from './questionStudioReview.svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import QuestionStudioYield from './QuestionStudioYield.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	let publishing = $state(false);
-	let approvedFlags = $state(false);
-	let snapshot = $state('');
+	import QuestionStudioPublish from './QuestionStudioPublish.svelte';
 	import Clock3 from '@lucide/svelte/icons/clock-3';
 	import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 	import ChartNoAxesCombined from '@lucide/svelte/icons/chart-no-axes-combined';
@@ -35,7 +31,6 @@
 	import QuestionStudioTelemetryStrip from './QuestionStudioTelemetryStrip.svelte';
 	import {
 		acceptedReviews,
-		candidateConcern,
 		formatDuration,
 		coverageRows,
 		objectiveForCandidate,
@@ -70,6 +65,7 @@
 		onSelectCandidate: (index: number) => void;
 		onToggleCandidate: (index: number) => void;
 		onSelectAllCandidates: (selected: boolean | number[]) => void;
+		publishExample?: { high: number[]; medium: number[]; limited: boolean };
 		onSaveSelected: (status: 'draft' | 'published', confirmedFlags?: number[]) => void;
 		onFill?: () => void;
 		onSkip?: SkipDraft;
@@ -98,6 +94,7 @@
 		onToggleCandidate,
 		onSelectAllCandidates,
 		onSaveSelected,
+		publishExample,
 		onFill,
 		onSkip,
 		onStartNewRun,
@@ -137,13 +134,6 @@
 	const unflagged = $derived(unflaggedPicks(job, keptReviews));
 	const nextFlag = $derived(flags.find((i) => i > (displayIndex ?? -1)) ?? flags[0]);
 	const selectedFlags = $derived(flags.filter((i) => selectedCandidateIndexes.has(i)));
-	const selection = $derived(
-		JSON.stringify([
-			job?._id,
-			selectedFlags,
-			[...selectedCandidateIndexes].map((i) => [i, candidates[i]?.metadata.curatorRevision ?? 0])
-		])
-	);
 	const cutRows = $derived(rows.filter((row) => row.kind === 'cut'));
 	const running = $derived(job?.status === 'queued' || job?.status === 'running');
 	const coverage = $derived(coverageRows({ job, candidates, reviews }));
@@ -394,79 +384,23 @@
 							? 'Saving…'
 							: 'Save ' + selectedCount + ' as draft' + (selectedCount === 1 ? '' : 's')}
 					</Button>
-					<Button
-						size="sm"
-						variant="outline"
-						tone="neutral"
+					<QuestionStudioPublish
+						{job}
+						{moduleTitle}
+						indexes={[...selectedCandidateIndexes].filter((i) => !savedIndexes.has(i))}
+						flags={selectedFlags}
+						reviews={keptReviews}
 						disabled={earlierReview || selectedCount === 0 || isSaving || !isReady}
-						onclick={() => {
-							snapshot = selection;
-							approvedFlags = false;
-							publishing = true;
-						}}>Publish…</Button
-					>
+						onInspect={onSelectCandidate}
+						onPublish={(confirmed) => onSaveSelected('published', confirmed)}
+						example={publishExample}
+					/>
 				{/if}
 			</div>
 		{/if}
 	</div>
 </div>
 
-<Dialog.Root bind:open={publishing}>
-	<Dialog.Content sheet>
-		<Dialog.Header>
-			<Dialog.Title
-				>Publish {selectedCount} question{selectedCount === 1 ? '' : 's'} to {moduleTitle}?</Dialog.Title
-			>
-			<Dialog.Description
-				>Students can see published questions. Confirm you checked each selected answer and
-				explanation against the cited passages, including any edits made after screening.</Dialog.Description
-			>
-		</Dialog.Header>
-		{#if snapshot !== selection}
-			<p class="text-sm text-warning-ink">The selection changed. Go back and check it again.</p>
-		{:else if selectedFlags.length}
-			<div class="surface-muted space-y-3 p-3">
-				<p class="text-sm font-medium text-warning-ink">Flagged in your selection</p>
-				<ul class="max-h-44 space-y-2 overflow-y-auto text-sm">
-					{#each selectedFlags as i (i)}
-						<li>
-							<strong>Q{i + 1}</strong>
-							{candidateConcern(candidates[i], keptReviews[i]) ||
-								'Review this question against the quoted material.'}
-						</li>
-					{/each}
-				</ul>
-				<div class="flex items-center gap-2 text-sm">
-					<Checkbox id="studio-confirm-flags" bind:checked={approvedFlags} />
-					<label for="studio-confirm-flags">I checked these flags against the source.</label>
-				</div>
-			</div>
-		{/if}
-		<Dialog.Footer>
-			<Button variant="ghost" tone="neutral" onclick={() => (publishing = false)}
-				>Keep reviewing</Button
-			>
-			<Button
-				disabled={!selectedCount ||
-					isSaving ||
-					!isReady ||
-					snapshot !== selection ||
-					(selectedFlags.length > 0 &&
-						(!approvedFlags ||
-							selectedFlags.some(
-								(i) =>
-									!keptReviews[i] ||
-									(job?.production?.editorial?.flaggedIndexes.includes(i) &&
-										!keptReviews[i].editorialNote)
-							)))}
-				onclick={() => {
-					publishing = false;
-					onSaveSelected('published', selectedFlags);
-				}}>Confirm and publish</Button
-			>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
 <Sheet.Root bind:open={diagnosticsOpen} onOpenChangeComplete={afterDetails}>
 	<Sheet.Content
 		side="right"

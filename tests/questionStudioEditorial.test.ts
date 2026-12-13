@@ -318,3 +318,30 @@ test('broad options, attribution shortcuts and appearance in the bank require re
 		reviewFlags([item, bundle, indirect, { ...item, duplicateRisk: 'medium' }, item], [2, 4])
 	).toEqual([1, 2, 3, 4]);
 });
+
+test('restating the subject or relying on a missing mention is different from a supported exclusion', () => {
+	const repeated = {
+		...item,
+		stem: 'Which corneal edema cause is most commonly associated with corneal edema?'
+	};
+	const absent = {
+		...item,
+		rationale: 'Another lens type is not given as the cause of this shift.'
+	};
+	const control = {
+		...item,
+		stem: 'How does corneal edema affect the corneal power measurement?',
+		rationale: 'A positive power gives a positive reciprocal. A negative result has the wrong sign.'
+	};
+	expect(wordingConcern(repeated)?.issue).toBe('wording');
+	expect(wordingConcern(absent)?.issue).toBe('unsupported');
+	expect(
+		wordingConcern({ ...item, rationale: 'The second test is not on that list.' })?.issue
+	).toBe('unsupported');
+	expect(
+		wordingConcern({ ...item, rationale: 'The listed alternative requires a negative power.' })
+			?.issue
+	).toBe('wording');
+	expect(wordingConcern(control)).toBeUndefined();
+	expect(reviewFlags([repeated, control, absent])).toEqual([0, 2]);
+});

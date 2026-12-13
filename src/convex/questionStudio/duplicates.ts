@@ -1,49 +1,43 @@
+import { neighborIndexes } from './neighbors';
 import type { DuplicateContext, QualitySlot } from './quality';
 import type { Id } from '../_generated/dataModel';
 import type { CandidateQuestion, DuplicateRisk, ExistingQuestionSummary } from './shared';
 import { HTML_TAG, normalizeText } from './text';
 
-function tokenize(value: string) {
-	const stop = new Set([
-		'the',
-		'a',
-		'an',
-		'and',
-		'or',
-		'of',
-		'to',
-		'in',
-		'for',
-		'with',
-		'is',
-		'are',
-		'which',
-		'what',
-		'best',
-		'most',
-		'following'
-	]);
-	return normalizeText(value)
-		.split(' ')
-		.filter((token) => token.length > 2 && !stop.has(token));
+const stop = new Set('the and for with are which what best most following'.split(' '));
+
+function features(value: string) {
+	const text = normalizeText(value);
+	const words = new Set(text.split(' ').filter((token) => token.length > 2 && !stop.has(token)));
+	return { text, words };
 }
 
-function jaccard(a: string[], b: string[]) {
-	const left = new Set(a);
-	const right = new Set(b);
-	if (left.size === 0 || right.size === 0) return 0;
+function jaccard(left: Set<string>, right: Set<string>) {
+	if (!left.size || !right.size) return 0;
+	if (left.size > right.size) return jaccard(right, left);
 	let intersection = 0;
-	for (const token of left) if (right.has(token)) intersection++;
+	for (const word of left) if (right.has(word)) intersection++;
 	return intersection / (left.size + right.size - intersection);
 }
 
+type TextProfile = ReturnType<typeof features>;
+function similarity(a: TextProfile, b: TextProfile) {
+	if (!a.text || !b.text) return 0;
+	if (a.text === b.text) return 1;
+	if (a.text.includes(b.text) || b.text.includes(a.text)) return 0.92;
+	return jaccard(a.words, b.words);
+}
+
 export function stemSimilarity(a: string, b: string) {
-	const normalizedA = normalizeText(a);
-	const normalizedB = normalizeText(b);
-	if (!normalizedA || !normalizedB) return 0;
-	if (normalizedA === normalizedB) return 1;
-	if (normalizedA.includes(normalizedB) || normalizedB.includes(normalizedA)) return 0.92;
-	return jaccard(tokenize(normalizedA), tokenize(normalizedB));
+	return similarity(features(a), features(b));
+}
+
+export function matchesObjective(excluded: string[]) {
+	const bank = excluded.map(features);
+	return (value: string) => {
+		const a = features(value);
+		return bank.some((b) => a.text === b.text || similarity(a, b) >= 0.71);
+	};
 }
 
 export function answerText(question: ExistingQuestionSummary) {
@@ -54,82 +48,100 @@ export function answerText(question: ExistingQuestionSummary) {
 		)
 		.join(' / ');
 }
-function answerSimilarity(a: string, b: string) {
-	const plain = (s: string) => s.toLowerCase().replace(HTML_TAG, '').trim().replace(/\s+/g, ' ');
-	if (plain(a) && plain(a) === plain(b)) return 1;
-	return jaccard(tokenize(a), tokenize(b));
+
+function profile(q: CandidateQuestion | ExistingQuestionSummary) {
+	const saved = '_id' in q;
+	const answer = saved ? answerText(q) : q.correctAnswers.join(' / ');
+	const reason = saved ? (q.rationale ?? q.searchText ?? '') : q.rationale;
+	const stem = features(q.stem);
+	const rationale = features(reason);
+	return {
+		stem,
+		rationale,
+		concept: saved ? new Set<string>() : features(q.stem + ' ' + reason).words,
+		objective: q.objective ? features(q.objective) : undefined,
+		key: answer.toLowerCase().replace(HTML_TAG, '').trim().replace(/\s+/g, ' '),
+		answer: features(answer).words
+	};
+}
+type Profile = ReturnType<typeof profile>;
+function answerSimilarity(a: Profile, b: Profile) {
+	return a.key && a.key === b.key ? 1 : jaccard(a.answer, b.answer);
 }
 
-function candidateConceptSimilarity(left: CandidateQuestion, right: CandidateQuestion) {
-	const leftConcept = tokenize(`${left.stem} ${left.rationale}`);
-	const rightConcept = tokenize(`${right.stem} ${right.rationale}`);
-	return jaccard(leftConcept, rightConcept);
-}
+/** Reuse immutable text profiles only within this transaction. Added rows participate
+ * in every later comparison, including earlier picks in the same save. */
+export function duplicateScorer() {
+	const cache = new WeakMap<CandidateQuestion | ExistingQuestionSummary, Profile>();
+	function read(q: CandidateQuestion | ExistingQuestionSummary) {
+		const saved = cache.get(q);
+		if (saved) return saved;
+		const prepared = profile(q);
+		cache.set(q, prepared);
+		return prepared;
+	}
+	return function score(
+		candidate: CandidateQuestion,
+		existingQuestions: ExistingQuestionSummary[],
+		otherCandidates: CandidateQuestion[] = []
+	): { risk: DuplicateRisk; similarQuestionIds: Id<'question'>[] } {
+		let risk: DuplicateRisk = 'low';
+		const similarQuestionIds: Id<'question'>[] = [];
+		const a = read(candidate);
 
+		for (const existing of existingQuestions) {
+			const b = read(existing);
+			const stemScore = similarity(a.stem, b.stem);
+			const answerScore = answerSimilarity(a, b);
+			const rationaleScore = similarity(a.rationale, b.rationale);
+			if (
+				stemScore >= 0.78 ||
+				(stemScore >= 0.48 && answerScore >= 0.55) ||
+				(answerScore >= 0.8 && rationaleScore >= 0.45) ||
+				(a.objective && b.objective && similarity(a.objective, b.objective) >= 0.71)
+			) {
+				risk = 'high';
+				similarQuestionIds.push(existing._id);
+				continue;
+			}
+			if (stemScore >= 0.5 || answerScore >= 0.65 || rationaleScore >= 0.62) {
+				if (risk !== 'high') risk = 'medium';
+				similarQuestionIds.push(existing._id);
+			}
+		}
+
+		for (const other of otherCandidates) {
+			if (risk === 'high') break;
+			const b = read(other);
+			const stemScore = similarity(a.stem, b.stem);
+			const answerScore = answerSimilarity(a, b);
+			const rationaleScore = similarity(a.rationale, b.rationale);
+			const conceptScore = jaccard(a.concept, b.concept);
+			if (
+				(a.objective && b.objective && similarity(a.objective, b.objective) >= 0.71) ||
+				stemScore >= 0.78 ||
+				(stemScore >= 0.48 && answerScore >= 0.55) ||
+				(stemScore >= 0.42 && rationaleScore >= 0.6) ||
+				(answerScore >= 0.8 && conceptScore >= 0.3)
+			) {
+				risk = 'high';
+			} else if (
+				(stemScore >= 0.5 || rationaleScore >= 0.58 || conceptScore >= 0.42) &&
+				risk === 'low'
+			) {
+				risk = 'medium';
+			}
+		}
+
+		return { risk, similarQuestionIds: [...new Set(similarQuestionIds)].slice(0, 5) };
+	};
+}
 export function scoreDuplicateRisk(
 	candidate: CandidateQuestion,
-	existingQuestions: ExistingQuestionSummary[],
-	otherCandidates: CandidateQuestion[] = []
-): { risk: DuplicateRisk; similarQuestionIds: Id<'question'>[] } {
-	let risk: DuplicateRisk = 'low';
-	const similarQuestionIds: Id<'question'>[] = [];
-
-	for (const existing of existingQuestions) {
-		const stemScore = stemSimilarity(candidate.stem, existing.stem);
-		const answerScore = answerSimilarity(
-			candidate.correctAnswers.join(' / '),
-			answerText(existing)
-		);
-		const rationaleScore = stemSimilarity(
-			candidate.rationale,
-			existing.rationale ?? existing.searchText ?? ''
-		);
-
-		if (
-			stemScore >= 0.78 ||
-			(stemScore >= 0.48 && answerScore >= 0.55) ||
-			(answerScore >= 0.8 && rationaleScore >= 0.45) ||
-			(candidate.objective &&
-				existing.objective &&
-				stemSimilarity(candidate.objective, existing.objective) >= 0.71)
-		) {
-			risk = 'high';
-			similarQuestionIds.push(existing._id);
-			continue;
-		}
-		if (stemScore >= 0.5 || answerScore >= 0.65 || rationaleScore >= 0.62) {
-			if (risk !== 'high') risk = 'medium';
-			similarQuestionIds.push(existing._id);
-		}
-	}
-
-	for (const other of otherCandidates) {
-		const stemScore = stemSimilarity(candidate.stem, other.stem);
-		const answerScore = answerSimilarity(
-			candidate.correctAnswers.join(' / '),
-			other.correctAnswers.join(' / ')
-		);
-		const rationaleScore = stemSimilarity(candidate.rationale, other.rationale);
-		const conceptScore = candidateConceptSimilarity(candidate, other);
-		if (
-			(candidate.objective &&
-				other.objective &&
-				stemSimilarity(candidate.objective, other.objective) >= 0.71) ||
-			stemScore >= 0.78 ||
-			(stemScore >= 0.48 && answerScore >= 0.55) ||
-			(stemScore >= 0.42 && rationaleScore >= 0.6) ||
-			(answerScore >= 0.8 && conceptScore >= 0.3)
-		) {
-			risk = 'high';
-		} else if (
-			(stemScore >= 0.5 || rationaleScore >= 0.58 || conceptScore >= 0.42) &&
-			risk === 'low'
-		) {
-			risk = 'medium';
-		}
-	}
-
-	return { risk, similarQuestionIds: [...new Set(similarQuestionIds)].slice(0, 5) };
+	existing: ExistingQuestionSummary[],
+	others: CandidateQuestion[] = []
+) {
+	return duplicateScorer()(candidate, existing, others);
 }
 
 /** Rank existing questions for this batch; never let them crowd out reserved objectives. */
@@ -138,30 +150,12 @@ export function selectDuplicateContext(
 	existing: Array<{ stem: string; topicTitle?: string }>,
 	reserved: string[] = []
 ): DuplicateContext {
-	const terms = new Set(
-		slots.flatMap(
-			(slot) =>
-				`${slot.topicTitle} ${slot.objective} ${slot.evidence.map((chunk) => chunk.text).join(' ')}`
-					.toLowerCase()
-					.match(/[a-z0-9]{4,}/g) ?? []
-		)
+	const target = slots.map((s) =>
+		[s.topicTitle, s.objective, ...s.evidence.map((c) => c.text)].join(' ')
 	);
+	const keys = existing.map((q) => [q.topicTitle, q.stem].filter(Boolean).join(' '));
 	return {
-		existing: existing
-			.map((question, index) => ({
-				stem: question.stem,
-				index,
-				score: [...terms].reduce(
-					(score, term) =>
-						score +
-						Number(`${question.topicTitle ?? ''} ${question.stem}`.toLowerCase().includes(term)),
-					0
-				)
-			}))
-			.filter((question) => question.score > 0)
-			.sort((a, b) => b.score - a.score || a.index - b.index)
-			.slice(0, 12)
-			.map((question) => question.stem),
+		existing: neighborIndexes(target, keys, 12).map((i) => existing[i].stem),
 		reserved: [...new Set(reserved)]
 	};
 }

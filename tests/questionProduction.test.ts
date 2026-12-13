@@ -562,3 +562,38 @@ describe('coverage', () => {
 		expect(compared.searchText).toContain('<70 or >100');
 	});
 });
+
+test('an indirect explanation is replaced only by a separately proven alternative', async () => {
+	const indirect =
+		'The reciprocal of four diopters is 0.25 meters. A negative value is not given as the focal length for this positive lens.';
+	for (const [supported, approved] of [
+		[true, true],
+		[true, false],
+		[false, true]
+	]) {
+		const data = {
+			...responses(),
+			audit: { solutions: [{ ...solution, rationale: indirect }] },
+			grounding: { reviews: [{ ...verdict, unsupportedA: supported ? '' : 'Missing detail' }] },
+			review_repair: {
+				decisions: [
+					{
+						slotId: 'alpha',
+						faithful: approved,
+						resolvesRival: true,
+						appliesRule: true,
+						premiseQuotes: [passage],
+						unsupportedClauses: []
+					}
+				]
+			}
+		};
+		const result = await authorBatch(
+			[slot],
+			fakeCall((r) => data[r.stage as keyof typeof data]),
+			{}
+		);
+		expect(result.calls.length).toBe(supported ? 4 : 3);
+		expect(result.accepted[0].draft.rationale).toBe(supported && approved ? original : indirect);
+	}
+});

@@ -190,6 +190,24 @@ const firm =
 const bundle =
 	/\b(?:broad|multiple|combined|comprehensive|multi[- ]?test|full|battery of|panel of)(?: [\w-]+){0,2} (?:tests?|testing|panels?|work[- ]?up|assessment|screening|investigations?|evaluation)\b/i;
 
+const omission =
+	/\b(?:not|never)\s+(?:explicitly )?(?:named|given|cited|listed|described|singled out|discussed|identified|mentioned|specified|stated|provided|presented|included|shown) (?:by|in|as|on|to|among|for|there|here|with|under)\b|\bnot (?:on|in) (?:that|the|this) list\b/i;
+const repeatedSubject =
+	/\b(?:which|what) ([\p{L}-]{4,}(?: [\p{L}-]{4,}){0,2}) [\p{L}-]+ (?:is|are|can|will|would|could)\b[^?.!]{0,50}\b(?:associated with|linked to|related to|causes?|leads? to|results? in|explains?) (?:the )?\1\b/iu;
+export function indirectExplanation(rationale: string) {
+	const text = plain(rationale);
+	if (omission.test(text))
+		return {
+			issue: 'unsupported',
+			note: 'Check the reason for excluding the alternative. A missing mention does not establish that it is wrong.'
+		} as const;
+	if (/\blisted\b/i.test(text))
+		return {
+			issue: 'wording',
+			note: 'Explain the relationship directly. Check that the rationale does more than say where an answer was listed.'
+		} as const;
+}
+
 /** An advisory for the editor. A cue alone cannot prove that a claim is false. */
 export function wordingConcern(c: CandidateQuestion) {
 	const anchors = c.sourceCitations?.map((s) => s.anchor ?? '').filter(Boolean) ?? [];
@@ -205,11 +223,12 @@ export function wordingConcern(c: CandidateQuestion) {
 			issue: 'choices',
 			note: 'The key groups several tests or actions. Check that the other options are comparable and the text supports that whole group.'
 		} as const;
-	if (/\blisted (?:as|among|for|under|with|in)\b/i.test(text))
+	if (repeatedSubject.test(plain(c.stem)))
 		return {
 			issue: 'wording',
-			note: 'Explain the relationship directly. Check that the rationale does more than say where an answer was listed.'
+			note: 'The question repeats its subject in the relationship it asks about. Name the condition once and ask directly for the distinguishing finding or cause.'
 		} as const;
+	return indirectExplanation(c.rationale) ?? indirectExplanation(c.stem);
 }
 
 /** Re-evaluate the current text also on older open runs and after a curator edit. */

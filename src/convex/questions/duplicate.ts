@@ -1,3 +1,4 @@
+import { syncDecision } from './decisionIndex';
 import { syncManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -54,6 +55,7 @@ async function insertCopy(ctx: MutationCtx, original: Doc<'question'>, order: nu
 			metadata: original.metadata
 		})
 	});
+	await syncDecision(ctx, id);
 	if (original.metadata.source || original.metadata.sources?.length)
 		await syncManualLinks(ctx, id, original.metadata);
 	return id;
