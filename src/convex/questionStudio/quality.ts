@@ -29,7 +29,7 @@ import {
 import type { SourceCitation, StoredMarkdownPage } from './shared';
 import { STAGE_MODELS, type ClaudeModel } from '../aiModels';
 
-export const HARNESS_VERSION = 'question-types-v37'; // Source-led workflow with independent solution and evidence review.
+export { HARNESS_VERSION } from './version';
 export const thinkingLevels = ['low', 'medium', 'high'] as const;
 export type ThinkingLevel = (typeof thinkingLevels)[number];
 export type EvidenceChunk = SourceCitation & { text: string };

@@ -11,6 +11,8 @@ import {
 } from '../src/lib/admin/question-studio/questionStudioReview.svelte';
 import {
 	coverageRows,
+	openDraftIndexes,
+	withCurrentOverlaps,
 	runTelemetry,
 	type AgentJob
 } from '../src/lib/admin/question-studio/questionStudioRun';
@@ -180,6 +182,17 @@ test('unflagged bulk selection excludes edits, pending checks, overlap and earli
 		editorialNote: i === 6 ? 'Check claim' : undefined
 	}));
 	expect(unflaggedPicks(run, reviews)).toEqual([0]);
+	expect(openDraftIndexes(run)).toEqual([0, 1, 4, 5, 6]);
+	const refreshed = withCurrentOverlaps(run, { medium: [0], high: [5], limited: false });
+	expect(refreshed.overlapCheck).toBe('complete');
+	expect(refreshed.candidates[0].duplicateRisk).toBe('medium');
+	expect(refreshed.candidates[4].duplicateRisk).toBe('medium');
+	expect(refreshed.candidates[5].duplicateRisk).toBe('high');
+	expect(unflaggedPicks(refreshed, reviews)).toEqual([]);
+	expect(run.candidates[0].duplicateRisk).toBe('low');
+	for (const result of [undefined, null, { medium: [], high: [], limited: true }]) {
+		expect(unflaggedPicks(withCurrentOverlaps(run, result), reviews)).toEqual([]);
+	}
 	const original = run.candidates[0].rationale;
 	run.candidates[0].rationale = 'The other lengths are not given as alternatives.';
 	expect(unflaggedPicks(run, reviews)).toEqual([]);

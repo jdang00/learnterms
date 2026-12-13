@@ -79,7 +79,7 @@ test('a stale or substituted topic selection cannot start a paid workflow', asyn
 test('the selected map launches once on the dedicated workflow, with server-owned inputs', async () => {
 	const { t, ids, owner } = await seedUploadMap();
 	workflow.register(t, 'studioWorkflow');
-	vi.stubEnv('ANTHROPIC_API_KEY', 'dummy-key-no-network');
+	vi.stubEnv('OPENAI_API_KEY', 'dummy-key-no-network');
 	const source = { moduleId: ids.moduleId, documentId: ids.documentId };
 	const map = (await owner.query(api.questionStudio.context.getLatestSavedTopicMap, source))!;
 	const jobId = await owner.mutation(api.questionStudio.jobs.createGenerationJob, {
@@ -103,6 +103,7 @@ test('the selected map launches once on the dedicated workflow, with server-owne
 	expect(job?.production?.workflowId).toBeTruthy();
 	expect(job?.sourceIndexedAt).toBe(1);
 	expect(job?.production?.round).toBe(0);
+	expect(job?.production?.harnessVersion).toBe('question-types-v38');
 	expect(await owner.query(api.questionStudio.jobs.listOpenRuns, {})).toHaveLength(1);
 	await owner.mutation(api.questionStudio.jobs.clearCurrentGenerationJob, { jobId });
 	const context = { jobId };

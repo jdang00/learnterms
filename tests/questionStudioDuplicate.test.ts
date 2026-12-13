@@ -1,3 +1,5 @@
+import { courseMatcher } from '../src/convex/questionStudio/courseCoverage';
+import { selectionRisks } from '../src/convex/questionStudio/inventory';
 import { describe, expect, test } from 'bun:test';
 import type { Id } from '../src/convex/_generated/dataModel';
 import {
@@ -70,4 +72,103 @@ test('a batch reuses text but checks each new candidate and objective against th
 	expect(score(a, [], []).risk).toBe('low');
 	expect(matchesObjective([a.stem])('<p>What is the angle?</p>')).toBe(true);
 	expect(matchesObjective([a.stem])(b.stem)).toBe(false);
+});
+
+test('a shared clue reinforced in both explanations prompts comparison across differently worded cases', () => {
+	const a = candidate(
+		'After the blue panel breaks, where can ink from a leaking cartridge collect?',
+		'In the lower compartment',
+		'The leaking cartridge drips into the lower compartment rather than onto the roller.'
+	);
+	const b = candidate(
+		'Where does liquid often accumulate in a red printer with a leaking cartridge?',
+		'Lower compartment',
+		'In this design the lower compartment catches liquid when a leaking cartridge overflows.'
+	);
+	expect(scoreDuplicateRisk(a, [], [b]).risk).toBe('medium');
+	expect(scoreDuplicateRisk(b, [], [a]).risk).toBe('medium');
+	expect(scoreDuplicateRisk(a, [], [{ ...b, rationale: 'This part is on the bottom.' }]).risk).toBe(
+		'low'
+	);
+	const other = {
+		_id: 'other' as Id<'question'>,
+		courseModule: 'Other',
+		status: 'draft',
+		stem: a.stem,
+		options: [],
+		correctAnswers: a.correctAnswers,
+		rationale: a.rationale
+	};
+	expect(courseMatcher([other])(b)[0]?.risk).toBe('medium');
+	expect(courseMatcher([{ ...other, stem: 'Which image shows a leaking cartridge?' }])(b)).toEqual(
+		[]
+	);
+	const inventory = {
+		existingQuestions: [],
+		pendingCandidates: [],
+		courseQuestions: [],
+		assignedPages: [],
+		openCount: 0,
+		moduleCount: 0,
+		relatedCount: 0,
+		relatedLimited: false,
+		reservedObjectives: [],
+		questions: [],
+		nextOrder: 0
+	};
+	for (const picks of [
+		[
+			{ index: 2, candidate: a },
+			{ index: 7, candidate: b }
+		],
+		[
+			{ index: 7, candidate: b },
+			{ index: 2, candidate: a }
+		]
+	]) {
+		expect(selectionRisks(inventory, picks)).toEqual({ high: [], medium: [7], limited: false });
+	}
+	expect(
+		selectionRisks(inventory, [
+			{ index: 2, candidate: a },
+			{ index: 7, candidate: a }
+		]).high
+	).toEqual([7]);
+});
+
+test('reversed comparisons sharing a cited passage and reasoning are advisory', () => {
+	const fast = candidate(
+		'Why does a rapid change in chamber pressure exceed the piston range?',
+		'The piston needs time to move.',
+		'A sudden step leaves insufficient time for the spring to reset. A leaking valve is a separate failure.'
+	);
+	const slow = candidate(
+		'The chamber pressure rises slowly. What can preserve the original piston range for the instrument?',
+		'A spring adjustment',
+		'Slow loading allows the spring to reset before motion stops. A sudden step leaves insufficient time for adjustment even if the seal is good.'
+	);
+	slow.sourcePageNumbers = [1, 2];
+	const score = scoreDuplicateRisk(slow, [], [fast]);
+	expect(score.risk).toBe('medium');
+	const saved = {
+		_id: 'previous' as Id<'question'>,
+		...fast,
+		status: 'published',
+		sourceDocumentId: fast.metadata.sourceDocumentId
+	};
+	expect(scoreDuplicateRisk(slow, [saved])).toEqual({
+		risk: 'medium',
+		similarQuestionIds: [saved._id]
+	});
+	for (const other of [
+		{ ...saved, sourcePageNumbers: [3] },
+		{ ...saved, sourceDocumentId: 'another' as Id<'contentLib'> },
+		{ ...saved, stem: 'Which experiment demonstrates the change?' },
+		{ ...saved, rationale: 'A spring can reset during the wait.' },
+		{
+			...saved,
+			stem: fast.stem + ' A sudden step leaves insufficient time for the spring to reset.'
+		}
+	])
+		expect(scoreDuplicateRisk(slow, [other]).risk).toBe('low');
 });

@@ -1,3 +1,4 @@
+import { HARNESS_VERSION } from './version';
 import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
 export const questionStudioQuestionType = v.union(
@@ -188,8 +189,10 @@ export const supportPagesValidator = v.object({
 	criticalThinking: v.array(v.number())
 });
 export const productionValidator = v.object({
+	harnessVersion: v.optional(v.literal(HARNESS_VERSION)),
 	workflowId: v.string(),
 	supportPages: v.optional(supportPagesValidator),
+	readingWeights: v.optional(v.array(v.number())),
 	rescanned: v.optional(v.boolean()),
 	round: v.number(),
 	alternates: v.optional(v.number()),

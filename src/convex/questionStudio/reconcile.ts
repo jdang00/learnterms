@@ -1,3 +1,4 @@
+import { jobVersion } from './version';
 import { readCourseCoverage, courseMatcher, includeCourseMatches } from './courseCoverage';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -44,7 +45,8 @@ export const reviewWave = internalAction({
 					jobId,
 					clerkUserId,
 					deadline: job.createdAt + runDuration(job.requestedCount),
-					workerIndex: -2
+					workerIndex: -2,
+					harnessVersion: jobVersion(job)
 				})
 			);
 		} catch {

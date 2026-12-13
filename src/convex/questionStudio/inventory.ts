@@ -14,6 +14,13 @@ export const MAX_QUEUE = 3 * MAX_GENERATED_QUESTIONS;
 export const MAX_OPEN_PER_MODULE = 8;
 export const MAX_OPEN_PER_CREATOR = 16;
 
+export function launchWarning(creatorRuns: number, moduleRuns: number) {
+	if (moduleRuns >= MAX_OPEN_PER_MODULE)
+		return `This module has ${MAX_OPEN_PER_MODULE} open runs. Finish or close a run here, or choose another module.`;
+	if (creatorRuns >= MAX_OPEN_PER_CREATOR)
+		return `You have ${MAX_OPEN_PER_CREATOR} open runs. Finish or close a run before starting another.`;
+}
+
 type Reader = Pick<QueryCtx, 'db'>;
 type Job = Doc<'questionStudioJobs'>;
 
@@ -196,7 +203,7 @@ export async function moduleInventory(
 		j.status === 'running'
 			? j.production?.round === 0
 				? j.production.reserve
-						.filter((o) => !o.section)
+						.filter((o) => !o.section || !!j.production?.harnessVersion)
 						.map((o) => ({
 							notes: o.objective,
 							pages: j.documentId === args.documentId ? o.pages : []
@@ -231,6 +238,7 @@ export async function moduleInventory(
 		pendingCandidates,
 		reservedObjectives: assignments.map((a) => a.notes),
 		assignedPages: assignments.flatMap((a) => a.pages),
+		openCount: jobs.length,
 		moduleCount: moduleQuestions.length,
 		relatedCount: related.summaries.length,
 		courseQuestions: course.items,
@@ -254,7 +262,8 @@ export function candidateRows(
 }
 
 /** Recompute risks against other work, both while the publication dialog is open
- * and in the final write transaction. Selected drafts are checked against one another on insert. */
+ * and in the final write transaction. Compare picks in stable order even if the
+ * curator selected them out of order or edited a draft after generation. */
 export function selectionRisks(
 	inventory: Awaited<ReturnType<typeof moduleInventory>>,
 	picks: { index: number; candidate: CandidateQuestion }[]
@@ -263,13 +272,15 @@ export function selectionRisks(
 	const match = courseMatcher(inventory.courseQuestions);
 	const high: number[] = [],
 		medium: number[] = [];
-	for (const { index, candidate } of picks) {
+	const pending = [...inventory.pendingCandidates];
+	for (const { index, candidate } of picks.toSorted((a, b) => a.index - b.index)) {
 		const { risk } = includeCourseMatches(
-			compare(candidate, inventory.existingQuestions, inventory.pendingCandidates),
+			compare(candidate, inventory.existingQuestions, pending),
 			match(candidate)
 		);
 		if (risk === 'high') high.push(index);
 		else if (risk === 'medium') medium.push(index);
+		if (risk !== 'high') pending.push(candidate);
 	}
 	return { high, medium, limited: inventory.relatedLimited };
 }

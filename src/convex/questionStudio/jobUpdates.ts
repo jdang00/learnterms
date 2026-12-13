@@ -4,7 +4,7 @@ import { internal } from '../_generated/api';
 import { internalMutation } from '../_generated/server';
 import { scoreDuplicateRisk } from './duplicates';
 import { closeWorkerState, insertGenerationJobEvent } from './jobRows';
-import { HARNESS_VERSION } from './quality';
+import { jobVersion } from './version';
 import type { CandidateQuestion } from './shared';
 import { cleanPlainText } from './text';
 import {
@@ -120,7 +120,7 @@ export const updateGenerationJob = internalMutation({
 					accepted_count: candidateCount,
 					latency_ms: now - job.createdAt,
 					effort_policy: 'question_type',
-					harness_version: HARNESS_VERSION
+					harness_version: jobVersion(job)
 				}
 			});
 		if (args.completed && !job.completedAt) {
@@ -140,7 +140,7 @@ export const updateGenerationJob = internalMutation({
 					full_count: candidateCount === job.requestedCount,
 					target_met:
 						candidateCount === job.requestedCount && now - job.createdAt <= LEARN_DEADLINE_MS,
-					harness_version: HARNESS_VERSION,
+					harness_version: jobVersion(job),
 					model: job.model,
 					cost_estimated: (job.usage?.costEstimatedCalls ?? 0) > 0,
 					model_calls: job.usage?.calls ?? 0,

@@ -5,7 +5,7 @@ import { candidateRows, MAX_QUEUE } from './inventory';
 import { remainingCounts, shortfall, runDuration } from './coverage';
 import { insertGenerationJobEvent } from './jobRows';
 import { MAX_GENERATED_QUESTIONS } from './shared';
-import { HARNESS_VERSION } from './quality';
+import { jobVersion } from './version';
 
 /** Workers need full instructions only during a run. Keep the resulting decision and
  * evidence on the individual candidates, and the summary on the finished job. */
@@ -13,7 +13,7 @@ export function closePlan(job: Doc<'questionStudioJobs'>) {
 	if (!job.production) return {};
 	return {
 		plan: job.plan && { ...job.plan, workerBatches: [], topicAllocations: [] },
-		production: { ...job.production, reserve: [] }
+		production: { ...job.production, reserve: [], readingWeights: undefined }
 	};
 }
 
@@ -135,7 +135,7 @@ export async function finishProduction(
 		latency_ms: now - job.createdAt,
 		full_count: n === job.requestedCount,
 		status,
-		harness_version: HARNESS_VERSION,
+		harness_version: jobVersion(job),
 		model: job.model,
 		model_calls: job.usage?.calls ?? 0,
 		failed_calls: job.usage?.failedCalls ?? 0,

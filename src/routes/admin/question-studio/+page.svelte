@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { LoadingState } from '#lib/components/ui/spinner/index.js';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import {
 		StudioReview,
 		readSavedCounts,
@@ -9,7 +9,7 @@
 	import { useStudioJob } from '#lib/admin/question-studio/useStudioJob.svelte.js';
 	import QuestionStudioOpenRuns from '#lib/admin/question-studio/QuestionStudioOpenRuns.svelte';
 	import { remainingCounts } from '../../../convex/questionStudio/coverage';
-	import { MAX_GENERATED_QUESTIONS as MAX_QUESTIONS } from '../../../convex/questionStudio/questionTypes';
+	import { MAX_GENERATED_QUESTIONS, runQuote } from '../../../convex/questionStudio/questionTypes';
 	import QuestionStudioNotice from '#lib/admin/question-studio/QuestionStudioNotice.svelte';
 	import QuestionStudioCandidateModal from '#lib/admin/question-studio/QuestionStudioCandidateModal.svelte';
 	import QuestionStudioHeader from '#lib/admin/question-studio/QuestionStudioHeader.svelte';
@@ -30,7 +30,6 @@
 	import type { ClassWithSemester } from '#lib/types.js';
 	import { pickDefaultSemesterName, setLastSemesterName } from '#lib/utils/semester.js';
 	import { useClerkContext } from 'svelte-clerk';
-	import { onMount } from 'svelte';
 
 	let { data } = $props();
 
@@ -189,7 +188,7 @@
 				? selectedPageNumbers.length > 0 && sourceIndexedAt !== undefined
 				: selectedTopics.length > 0 && Boolean(savedTopicMap.data)) &&
 			totalRequested > 0 &&
-			totalRequested <= MAX_QUESTIONS
+			totalRequested <= MAX_GENERATED_QUESTIONS
 	);
 	const inRunMode = $derived(isGenerating || Boolean(activeJob.data));
 	const isReady = $derived(activeJob.data?.status === 'ready');
@@ -450,13 +449,13 @@
 	function setCount(type: QuestionType, value: number) {
 		if (!Number.isFinite(value)) return;
 		const others = totalRequested - counts[type];
-		const next = Math.max(0, Math.min(Math.floor(value), MAX_QUESTIONS - others));
+		const next = Math.max(0, Math.min(Math.floor(value), MAX_GENERATED_QUESTIONS - others));
 		counts = { ...counts, [type]: next };
 		saveStudioSelection();
 	}
 
 	function setTotal(value: number) {
-		const target = Math.max(1, Math.min(Math.floor(value), MAX_QUESTIONS));
+		const target = Math.max(1, Math.min(Math.floor(value), MAX_GENERATED_QUESTIONS));
 		if (target === totalRequested) return;
 		counts = distribute(counts, target);
 		saveStudioSelection();
@@ -498,6 +497,7 @@
 				documentId: selectedDocumentId,
 				moduleId: selectedModuleId,
 				requestedCount: totalRequested,
+				quote: runQuote(totalRequested),
 				sourceMode,
 				selectedPageNumbers: sourceMode === 'pages' ? selectedPageNumbers : undefined,
 				sourceIndexedAt: sourceMode === 'pages' ? sourceIndexedAt : undefined,
@@ -650,7 +650,7 @@
 </script>
 
 <div
-	class="qs-shell relative isolate flex h-[calc(100dvh-4rem)] flex-col overflow-hidden bg-background"
+	class="qs-shell relative isolate flex h-dvh lg:h-[calc(100dvh-4rem)] flex-col overflow-hidden bg-background"
 >
 	{#if activeJobId && activeJob.loading && !isGenerating}
 		<LoadingState label="Opening your run…" />
@@ -755,7 +755,7 @@
 							{isTopicMapLoading}
 							{canGenerate}
 							{isGenerating}
-							maxQuestions={MAX_QUESTIONS}
+							maxQuestions={MAX_GENERATED_QUESTIONS}
 							onSelectSemester={selectSemester}
 							onSelectClass={selectClass}
 							onSelectModule={selectModule}

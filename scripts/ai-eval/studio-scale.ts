@@ -1,20 +1,23 @@
 /** Exercise the real development workflow without saving any questions or logging course text. */
+import {
+	developmentTarget,
+	runStudioDev as run,
+	sourcePage as read,
+	type SourcePage
+} from './studio-dev';
 import { parseArgs } from 'node:util';
 import type { Id } from '../../src/convex/_generated/dataModel';
-import type {
-	GenerationJobSnapshot,
-	TopicMapItem,
-	StoredMarkdownPage
-} from '../../src/convex/questionStudio/shared';
+import type { GenerationJobSnapshot, TopicMapItem } from '../../src/convex/questionStudio/shared';
 import {
 	questionTypes,
 	MAX_GENERATED_QUESTIONS,
-	runBudget
+	runQuote
 } from '../../src/convex/questionStudio/questionTypes';
 import { normalizeSelectedPages } from '../../src/convex/questionStudio/pageSelection';
 import { scoreDuplicateRisk } from '../../src/convex/questionStudio/duplicates';
 import { mechanicalCandidateGate } from '../../src/convex/questionStudio/candidates';
 import { reviewFlags } from '../../src/convex/questionStudio/checks';
+import { jobVersion } from '../../src/convex/questionStudio/version';
 import { remainingCounts } from '../../src/convex/questionStudio/coverage';
 
 const { values } = parseArgs({
@@ -40,59 +43,7 @@ if (values.help) {
 	process.exit(0);
 }
 
-const deployment = process.env.CONVEX_DEPLOYMENT?.split(/\s/)[0];
-if (
-	!deployment?.startsWith('dev:') ||
-	process.env.CONVEX_DEPLOY_KEY ||
-	process.env.CONVEX_SELF_HOSTED_URL
-)
-	throw Error(
-		'Only a configured personal Convex development deployment without an override may be evaluated.'
-	);
-const subject = process.env.STUDIO_EVAL_SUBJECT;
-async function run<T>(fn: string, args: unknown): Promise<T> {
-	if (!subject) throw Error('Set STUDIO_EVAL_SUBJECT to your dev curator subject.');
-	const proc = Bun.spawn(
-		[
-			'bunx',
-			'convex',
-			'run',
-			'--deployment',
-			'dev',
-			'--codegen',
-			'disable',
-			'--identity',
-			JSON.stringify({ subject }),
-			'questionStudio/' + fn,
-			JSON.stringify(args)
-		],
-		{ stdout: 'pipe', stderr: 'pipe' }
-	);
-	const [out, err] = await Promise.all([
-		new Response(proc.stdout).text(),
-		new Response(proc.stderr).text()
-	]);
-	if (await proc.exited)
-		throw Error(
-			'Convex ' +
-				fn +
-				' failed. ' +
-				err
-					.split('\n')
-					.find((line) => line.includes('Uncaught Error:'))
-					?.slice(0, 180)
-		);
-	return JSON.parse(out);
-}
-
-type SourcePage = {
-	pages: StoredMarkdownPage[];
-	nextOffset: number | null;
-	pageNumbers: number[];
-	sourceIndexedAt: number;
-};
-const read = (documentId: string, offset = 0) =>
-	run<SourcePage>('context:getSourcePages', { documentId, offset });
+const deployment = developmentTarget();
 function pageList(value: string) {
 	const result = value.split(',').flatMap((part) => {
 		const match = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
@@ -123,12 +74,14 @@ async function launch() {
 	const counts = { learn, clinical, criticalThinking };
 	const positions = pageList((pages ?? topics)!);
 	const selectedPageNumbers = pages ? positions : undefined;
-	const estimate = runBudget(requestedCount);
+	const quote = runQuote(requestedCount);
+	const estimate = quote.budgetUsd;
 	console.log({
 		deployment,
 		counts,
 		mode: pages ? 'pages' : 'topics',
 		selected: positions.length,
+		version: quote.version,
 		estimatedLimitUsd: estimate
 	});
 	if (!values.run) {
@@ -152,6 +105,7 @@ async function launch() {
 		moduleId,
 		documentId,
 		requestedCount,
+		quote,
 		counts,
 		sourceMode: topics ? 'topics' : 'pages',
 		topicMap: map ? { id: map._id, updatedAt: map.updatedAt } : undefined,
@@ -169,7 +123,8 @@ let last = '';
 const deadline = Date.now() + 810000;
 while (true) {
 	const job = await run<GenerationJobSnapshot | null>('jobs:getGenerationJob', { jobId });
-	if (!job?.production || !job.requestedCounts) throw Error('Expected a Studio v37 dev run.');
+	if (!job?.production || !job.requestedCounts)
+		throw Error('Expected a Studio generation workflow on dev.');
 	const snapshot = [
 		job.status,
 		job.production.round,
@@ -217,6 +172,7 @@ while (true) {
 		if (
 			!mechanicalCandidateGate(c).pass ||
 			c.metadata.jobId !== jobId ||
+			c.metadata.harnessVersion !== jobVersion(job) ||
 			!c.questionType ||
 			c.metadata.sourceDocumentId !== job.documentId ||
 			c.metadata.reviewMode !== 'independent' ||
@@ -244,11 +200,18 @@ while (true) {
 		questionTypes.map((t) => [t, job.candidates.filter((c) => c.questionType === t).length])
 	);
 	const cost = job.usage?.costUsd;
+	const reviewed =
+		job.production.editorial?.checked === job.candidates.length && !job.production.coverageWarning;
+	const unflagged = reviewed
+		? job.candidates.length -
+			reviewFlags(job.candidates, job.production.editorial?.flaggedIndexes).length
+		: undefined;
 	const remaining = remainingCounts(job.requestedCounts, job.candidates);
 	const full = questionTypes.every((t) => delivered[t] === job.requestedCounts![t]);
 	console.log(
 		JSON.stringify(
 			{
+				version: jobVersion(job),
 				requested: job.requestedCounts,
 				delivered,
 				remaining,
@@ -283,6 +246,8 @@ while (true) {
 				anchors,
 				mismatch,
 				costUsd: cost,
+				unflagged,
+				costPerUnflagged: cost && unflagged ? cost / unflagged : null,
 				costPerDelivered: cost && job.candidates.length ? cost / job.candidates.length : null,
 				calls: job.usage?.calls,
 				known: job.usage?.costKnownCalls,
@@ -301,8 +266,10 @@ while (true) {
 		crossDuplicates ||
 		mismatch ||
 		!full ||
-		job.production.coverageWarning ||
-		job.usage?.calls !== job.usage?.costKnownCalls
+		!reviewed ||
+		!job.usage?.calls ||
+		job.usage.calls !== job.usage.costKnownCalls ||
+		(cost ?? Infinity) > job.production.budgetUsd
 	)
 		process.exitCode = 1;
 	break;

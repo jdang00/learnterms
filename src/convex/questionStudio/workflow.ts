@@ -3,6 +3,7 @@ import { getConvexSize, v, type Infer } from 'convex/values';
 import { components, internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
 import {
+	env,
 	internalMutation,
 	internalQuery,
 	type MutationCtx,
@@ -11,7 +12,7 @@ import {
 import { assertJobBinding } from './access';
 import { findUserByClerkId } from '../access';
 import { validateCounts } from './planning';
-import { assertAnthropicKey, MAX_QUESTIONS_PER_MODULE } from './shared';
+import { MAX_QUESTIONS_PER_MODULE } from './shared';
 import { scopeValidator } from './validators';
 import { questionStudioRateLimiter } from './runtime';
 import { MAX_ROUNDS, runDuration } from './coverage';
@@ -79,7 +80,7 @@ export async function beginProduction(
 	clerkUserId: string,
 	scope: Infer<typeof scopeValidator>
 ) {
-	assertAnthropicKey();
+	if (!env.OPENAI_API_KEY) throw Error('OPENAI_API_KEY is not configured for Question Studio.');
 	const { topics } = scope;
 	if (job.sourceMode !== 'pages' && !topics.length) throw Error('Select at least one topic');
 	if (topics.length > 150 || getConvexSize(topics) > 512_000)
@@ -126,6 +127,7 @@ export async function beginProduction(
 		statusText: 'Finding uncovered decisions in your source.',
 		updatedAt: Date.now(),
 		production: {
+			harnessVersion: HARNESS_VERSION,
 			workflowId,
 			round: 0,
 			attempted: 0,

@@ -14,7 +14,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const classes = await convexLoad(api.class.getUserClasses, cohortId ? { id: cohortId } : 'skip');
 	const requested = url.searchParams.get('run');
 	const own = openRuns.data ?? [];
-	const initialRunId = (requested ? own.find((r) => r.jobId === requested) : own[0])?.jobId ?? null;
+	const initialRun = requested
+		? own.find((r) => r.jobId === requested)
+		: url.searchParams.get('setup') === '1'
+			? undefined
+			: own[0];
+	const initialRunId = initialRun?.jobId ?? null;
 	return {
 		convexUser,
 		semesters,

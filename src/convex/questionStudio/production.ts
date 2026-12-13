@@ -16,12 +16,14 @@ import {
 import { candidateRows, moduleInventory } from './inventory';
 import { finishProduction, queueFinalCheck } from './completion';
 import { revisit } from './revisit';
+import { refillSections } from './refill';
 import { closeWorkerState, insertGenerationJobEvent } from './jobRows';
 import { expireIfDue } from './deadline';
 import { duplicateScorer } from './duplicates';
 import { mechanicalCandidateGate } from './candidates';
 import { cleanPlainText } from './text';
-import { HARNESS_VERSION } from './quality';
+import { jobVersion, HARNESS_VERSION } from './version';
+import { sectionTargets, SECTION_SIZE } from './sectionPlan';
 
 /** A second planner can finish reading while the first is still comparing ideas.
  * Reserve the initial choices atomically and return the live overlap to the planner. */
@@ -53,9 +55,10 @@ export const reserveIdeas = internalMutation({
 				q.objective ? [q.objective] : []
 			)
 		];
+		const current = jobVersion(job) === HARNESS_VERSION;
 		const { selected } = selectWave(
 			objectives,
-			draftTargets(job.requestedCounts, 0),
+			(current ? sectionTargets : draftTargets)(job.requestedCounts, 0),
 			attemptLimit(job.requestedCount),
 			exclude,
 			inventory.assignedPages
@@ -65,7 +68,13 @@ export const reserveIdeas = internalMutation({
 			statusText: 'Comparing planned questions with the bank and open drafts.',
 			updatedAt: Date.now()
 		});
-		return { busy: inventory.reservedObjectives.length > 0, avoid };
+		// Pay for alternate planning only when another writer is reading these pages.
+		// Keep its decisions in the comparison even for disjoint readings.
+		const reading = new Set(inventory.assignedPages);
+		const busy = current
+			? objectives.some((o) => o.pages.some((p) => reading.has(p)))
+			: inventory.reservedObjectives.length > 0;
+		return { busy, avoid };
 	}
 });
 
@@ -74,10 +83,11 @@ export const installPlan = internalMutation({
 		jobId: v.id('questionStudioJobs'),
 		objectives: v.array(objectiveValidator),
 		supportPages: v.optional(supportPagesValidator),
+		readingWeights: v.optional(v.array(v.number())),
 		warnings: v.array(v.string())
 	},
 	returns: v.null(),
-	handler: async (ctx, { jobId, objectives, warnings, supportPages }) => {
+	handler: async (ctx, { jobId, objectives, warnings, supportPages, readingWeights }) => {
 		const job = await ctx.db.get(jobId);
 		if (
 			!job?.production ||
@@ -98,9 +108,15 @@ export const installPlan = internalMutation({
 			...inventory.reservedObjectives
 		]);
 		const planned = spare.filter((o) => !o.section).length;
+		const pageCount = new Set(spare.flatMap((o) => o.pages)).size;
 		const detail =
-			planned +
-			' distinct objectives available after checking ' +
+			(jobVersion(job) === HARNESS_VERSION
+				? spare.length +
+					(spare.length === 1 ? ' assignment across ' : ' assignments across ') +
+					pageCount +
+					(pageCount === 1 ? ' readable page' : ' readable pages')
+				: planned + ' distinct objectives available') +
+			' after checking ' +
 			inventory.moduleCount +
 			' module questions, ' +
 			(inventory.relatedCount
@@ -117,6 +133,7 @@ export const installPlan = internalMutation({
 			production: {
 				...job.production,
 				supportPages,
+				readingWeights,
 				reserve: spare,
 				reasons: warnings.slice(0, 4)
 			},
@@ -244,7 +261,8 @@ export const nextWave = internalMutation({
 				.filter((q) => q.metadata.sourceDocumentId === job.documentId)
 				.flatMap((q) => q.sourcePageNumbers)
 		];
-		const targets = draftTargets(
+		const compact = jobVersion(job) === HARNESS_VERSION;
+		const targets = (compact ? sectionTargets : draftTargets)(
 			remaining,
 			p.round,
 			job.plan ? { requested: job.requestedCounts, plan: job.plan } : undefined
@@ -254,10 +272,19 @@ export const nextWave = internalMutation({
 		);
 		const lateRead =
 			job.requestedCount >= 5 && (p.round >= 3 || (p.round >= 1 && p.rescanned && shortOnPlans));
-		const late =
-			lateRead && p.supportPages && job.plan
-				? revisit(remaining, p.supportPages, pages, job.plan, p.round)
-				: [];
+		let late: typeof p.reserve = [];
+		if (p.supportPages && job.plan && job.requestedCount >= 5 && p.round > 0) {
+			if (compact && p.readingWeights && p.rescanned)
+				late = refillSections(
+					remaining,
+					p.supportPages,
+					[...pages, ...assignedPages],
+					job.plan,
+					p.round,
+					p.readingWeights
+				);
+			else if (lateRead) late = revisit(remaining, p.supportPages, pages, job.plan, p.round);
+		}
 		const { selected, spare } = selectWave(
 			[...late, ...p.reserve],
 			targets,
@@ -274,13 +301,18 @@ export const nextWave = internalMutation({
 		}
 		const round = p.round + 1;
 		const start = job.plan?.workerBatches.length ?? 0;
-		const plan = appendWave(job.plan, selected, round);
-		const detail =
-			(round > 1 ? 'Filling gaps with ' : 'Writing ') +
-			selected.length +
-			(selected.length === 1 ? ' assignment. ' : ' assignments. ') +
-			reserve.filter((o) => !o.section && !o.rewriteAdvice).length +
-			' untried objectives in reserve.';
+		const plan = appendWave(job.plan, selected, round, compact ? SECTION_SIZE : undefined);
+		const groups = plan.workerBatches.length - start;
+		const missing = Object.values(remaining).reduce((a, b) => a + b, 0);
+		const detail = compact
+			? round > 1
+				? `This round started ${missing} ${missing === 1 ? 'question' : 'questions'} short. Checking new drafts against the source and the rest of the set.`
+				: `Reading ${groups} ${groups === 1 ? 'section' : 'sections'} and checking each draft against the source and open runs.`
+			: (round > 1 ? 'Filling gaps with ' : 'Writing ') +
+				selected.length +
+				(selected.length === 1 ? ' assignment. ' : ' assignments. ') +
+				reserve.filter((o) => !o.section && !o.rewriteAdvice).length +
+				' untried objectives in reserve.';
 		await ctx.db.patch(jobId, {
 			plan,
 			statusText: detail,
@@ -327,7 +359,7 @@ export const commitBatch = internalMutation({
 			!job?.production ||
 			!job.requestedCounts ||
 			!batch ||
-			!batch.questionType ||
+			(!batch.questionType && jobVersion(job) !== HARNESS_VERSION) ||
 			job.status !== 'running' ||
 			job.dismissedAt ||
 			!job.claimedWorkers?.includes(workerIndex) ||
@@ -357,14 +389,17 @@ export const commitBatch = internalMutation({
 		const scoreDuplicateRisk = duplicateScorer();
 		for (const item of candidates) {
 			const assignment = assigned.find((a) => a.topicId === item.topicId);
-			const allowed = p.supportPages?.[batch.questionType] ?? assignment?.sourcePages ?? [];
+			const type = assignment?.questionType;
+			const allowed = type ? (p.supportPages?.[type] ?? assignment?.sourcePages ?? []) : [];
 			if (
 				!assignment ||
 				used.has(item.topicId) ||
-				item.questionType !== batch.questionType ||
+				!type ||
+				item.questionType !== type ||
+				(batch.questionType !== undefined && type !== batch.questionType) ||
 				item.metadata.jobId !== jobId ||
 				item.metadata.sourceDocumentId !== job.documentId ||
-				item.metadata.harnessVersion !== HARNESS_VERSION ||
+				item.metadata.harnessVersion !== jobVersion(job) ||
 				item.metadata.reviewMode !== 'independent' ||
 				(assignment.section
 					? !item.objective?.trim() || item.objective.length > 400
@@ -378,6 +413,7 @@ export const commitBatch = internalMutation({
 				item.sourcePageNumbers.some(
 					(n) =>
 						!allowed.includes(n) ||
+						(jobVersion(job) === HARNESS_VERSION && !assignment.sourcePages.includes(n)) ||
 						(job.sourceMode === 'pages' && !job.selectedPageNumbers?.includes(n))
 				)
 			) {
@@ -406,7 +442,7 @@ export const commitBatch = internalMutation({
 				duplicateRisk: duplicate.risk,
 				similarQuestionIds: duplicate.similarQuestionIds
 			};
-			const primary = remainingCounts(job.requestedCounts, kept)[batch.questionType] > 0;
+			const primary = remainingCounts(job.requestedCounts, kept)[type] > 0;
 			const index = primary ? kept.length : MAX_GENERATED_QUESTIONS + alternatives.length;
 			await ctx.db.insert('questionStudioJobCandidates', {
 				jobId,

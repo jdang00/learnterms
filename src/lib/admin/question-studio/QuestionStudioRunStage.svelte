@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { reviewFlags } from '../../../convex/questionStudio/checks';
+	import { LoadingState } from '#lib/components/ui/spinner/index.js';
+	import { HARNESS_VERSION } from '../../../convex/questionStudio/version';
+	import { publicationFlags } from '../../../convex/questionStudio/checks';
 	import Link from '@lucide/svelte/icons/link';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
@@ -126,12 +128,17 @@
 		[...selectedCandidateIndexes].filter((index) => !savedIndexes.has(index)).length
 	);
 	const flags = $derived(
-		(job?.production
-			? reviewFlags(candidates, job.production.editorial?.flaggedIndexes)
+		(job?.production && job.status === 'ready'
+			? publicationFlags(candidates, job.production)
 			: []
 		).filter((i) => !savedIndexes.has(i) && !job?.skippedCandidateIndexes?.includes(i))
 	);
 	const unflagged = $derived(unflaggedPicks(job, keptReviews));
+	const onlyUnflaggedSelected = $derived(
+		selectedCount > 0 &&
+			selectedCount === unflagged.length &&
+			unflagged.every((index) => selectedCandidateIndexes.has(index))
+	);
 	const nextFlag = $derived(flags.find((i) => i > (displayIndex ?? -1)) ?? flags[0]);
 	const selectedFlags = $derived(flags.filter((i) => selectedCandidateIndexes.has(i)));
 	const cutRows = $derived(rows.filter((row) => row.kind === 'cut'));
@@ -175,7 +182,13 @@
 			This run predates the independent answer check. Save as drafts and review the evidence before
 			publishing from the question bank.
 		</p>{/if}
-	{#if job}<QuestionStudioYield {job} {onFill} disabled={editing || isSaving} />{/if}
+	{#if job}<QuestionStudioYield
+			{job}
+			{onFill}
+			kept={savedIndexes.size + selectedCount}
+			selected={selectedCount}
+			disabled={editing || isSaving}
+		/>{/if}
 	<div class="grid min-h-72 flex-1 gap-3 lg:grid-cols-12">
 		<!-- Question list -->
 		<div class="flex min-h-0 flex-col gap-3 lg:col-span-5 xl:col-span-4">
@@ -190,7 +203,7 @@
 							variant="ghost"
 							tone="neutral"
 							size="xs"
-							disabled={editing || isSaving || selectableCount === 0}
+							disabled={editing || isSaving || selectedCount === selectableCount}
 							onclick={() => onSelectAllCandidates(true)}
 						>
 							All
@@ -211,7 +224,11 @@
 					<div
 						class="flex flex-wrap items-center justify-between gap-1 border-b border-border bg-warning/5 px-3 py-1.5"
 					>
-						{#if unflagged.length}
+						{#if onlyUnflaggedSelected}
+							<span class="text-xs font-medium text-foreground"
+								>{unflagged.length} unflagged selected</span
+							>
+						{:else if unflagged.length}
 							<Button
 								size="xs"
 								variant="ghost"
@@ -253,6 +270,8 @@
 									isSaved={row.saved}
 									isSkipped={job?.skippedCandidateIndexes?.includes(row.index)}
 									review={row.review}
+									{running}
+									requiresReview={flags.includes(row.index)}
 									onSelect={() => onSelectCandidate(row.index)}
 									onToggleInclude={() => onToggleCandidate(row.index)}
 								/>
@@ -301,6 +320,25 @@
 					onPrev={() => onNavigateCandidate('prev')}
 					onNext={() => onNavigateCandidate('next')}
 				/>
+			{:else if running && !candidates.length && job?.production?.harnessVersion === HARNESS_VERSION}
+				<div class="m-auto max-w-sm space-y-3 px-6 py-8 text-center">
+					<LoadingState
+						label={telemetry?.workersRunning
+							? `Writing in ${telemetry.workersRunning} ${telemetry.workersRunning === 1 ? 'batch' : 'batches'}`
+							: job.production.round
+								? 'Checking the first drafts'
+								: 'Reading your selection'}
+						class="py-1 text-base font-semibold text-foreground"
+					/>
+					<p class="text-sm leading-relaxed text-muted-foreground">
+						Each draft gets a second reader who solves it without seeing the key. An editor checks
+						the choices and rationale against the text.
+					</p>
+					<p class="text-xs leading-relaxed text-muted-foreground">
+						You can start reading as drafts arrive. The final count may change as Studio removes
+						repeats.
+					</p>
+				</div>
 			{:else}
 				<div class="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center">
 					<span
@@ -410,12 +448,8 @@
 			<div class="flex items-center gap-3">
 				<Sheet.Title>Run details</Sheet.Title>
 				{#if job?.pending}
-					<Button
-						size="xs"
-						variant="ghost"
-						tone="neutral"
-						tooltip="Only you can use this link while the run is open."
-						onclick={copyRun}><Link size={13} />Copy link</Button
+					<Button size="xs" variant="ghost" tone="neutral" aria-label="Copy link" onclick={copyRun}
+						><Link size={13} />Copy link</Button
 					>
 				{/if}
 			</div>

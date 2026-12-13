@@ -80,11 +80,17 @@ export function readablePages(pages: StoredMarkdownPage[]) {
 				.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
 				.trim()
 		}))
-		.filter(
-			(p) =>
-				p.text.replace(/^#+\s*(page|slide)\s*\d+.*$/gim, '').replace(/[^\p{L}\p{N}]/gu, '')
-					.length >= 16
-		);
+		.filter(({ text }) => {
+			const body = text.replace(/^#+\s*(page|slide)\s*\d+.*$/gim, '');
+			// The extractor retains slide headings and credits even when the only
+			// contents below them are images. Keep the original quote on mixed pages.
+			const claims = /\[image\]/i.test(body)
+				? body
+						.replace(/\[image\]/gi, '')
+						.replace(/^\s*(?:#{1,6}\s+|(?:image\s+)?courtesy of\b).*$/gim, '')
+				: body;
+			return claims.replace(/[^\p{L}\p{N}]/gu, '').length >= 16;
+		});
 }
 
 export function selectWave(
@@ -138,7 +144,8 @@ export function selectWave(
 export function appendWave(
 	previous: GenerationPlan | undefined,
 	selected: Objective[],
-	round: number
+	round: number,
+	sectionSize?: number
 ): GenerationPlan {
 	const plan = previous ?? {
 		workerBatches: [],
@@ -146,48 +153,50 @@ export function appendWave(
 		coverageNotes: [],
 		riskNotes: []
 	};
+	const groups = new Map<string, Objective[]>();
 	for (const type of [...questionTypes].reverse()) {
-		const groups = new Map<string, Objective[]>();
 		for (const item of selected.filter((o) => o.type === type)) {
-			const scope = item.section ? item.pages.join(',') : 'targeted';
+			const category = sectionSize && item.section ? 'section' : type;
+			const scope = category + ':' + (item.section ? item.pages.join(',') : 'targeted');
 			if (!groups.has(scope)) groups.set(scope, []);
 			groups.get(scope)!.push(item);
 		}
-		for (const group of groups.values()) {
-			// A batch of three independent reasoning chains can hold up an entire refill
-			// while the last writer works through three different sets of evidence.
-			const size =
-				type === 'criticalThinking' &&
-				group.length >= 4 &&
-				new Set(group.flatMap((o) => o.pages)).size > 4
+	}
+	for (const group of groups.values()) {
+		const size =
+			sectionSize && group[0].section
+				? sectionSize
+				: group[0].type === 'criticalThinking' &&
+					  group.length >= 4 &&
+					  new Set(group.flatMap((o) => o.pages)).size > 4
 					? 2
 					: 3;
-			for (let i = 0; i < group.length; i += size) {
-				const items = group.slice(i, i + size);
-				const taskId = 'r' + round + 'w' + plan.workerBatches.length;
-				plan.workerBatches.push({
+		for (let i = 0; i < group.length; i += size) {
+			const items = group.slice(i, i + size);
+			const taskId = 'r' + round + 'w' + plan.workerBatches.length;
+			const type = items.every((o) => o.type === items[0].type) ? items[0].type : undefined;
+			plan.workerBatches.push({
+				taskId,
+				label: (type ? questionTypeDefinitions[type].label : 'Mixed') + ' · ' + items[0].title,
+				plannedCount: items.length,
+				questionType: type,
+				topicCount: items.length,
+				topicTitles: items.map((o) => o.title),
+				sourcePages: [...new Set(items.flatMap((o) => o.pages))]
+			});
+			items.forEach((o, n) =>
+				plan.topicAllocations.push({
 					taskId,
-					label: questionTypeDefinitions[type].label + ' · ' + items[0].title,
-					plannedCount: items.length,
-					questionType: type,
-					topicCount: items.length,
-					topicTitles: items.map((o) => o.title),
-					sourcePages: [...new Set(items.flatMap((o) => o.pages))]
-				});
-				items.forEach((o, n) =>
-					plan.topicAllocations.push({
-						taskId,
-						topicId: taskId + 'q' + n,
-						topicTitle: o.title,
-						plannedCount: 1,
-						questionType: type,
-						sourcePages: o.pages,
-						notes: o.objective,
-						...(o.section ? { section: true } : {}),
-						...(o.rewriteAdvice ? { rewriteAdvice: o.rewriteAdvice } : {})
-					})
-				);
-			}
+					topicId: taskId + 'q' + n,
+					topicTitle: o.title,
+					plannedCount: 1,
+					questionType: o.type,
+					sourcePages: o.pages,
+					notes: o.objective,
+					...(o.section ? { section: true } : {}),
+					...(o.rewriteAdvice ? { rewriteAdvice: o.rewriteAdvice } : {})
+				})
+			);
 		}
 	}
 	return plan;

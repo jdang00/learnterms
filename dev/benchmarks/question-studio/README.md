@@ -1,6 +1,6 @@
 # Question Studio quality and latency benchmarks
 
-Start with the [December course-scale evaluation](2026-12-scale/README.md) for the current Claude workflow, curator findings, measurements, operating guide and rollout checks. The [September 20 architecture sweep](2026-09-20-architecture-sweep/README.md) covered a previous Learn path.
+Start with the [v38 cost and quality comparison](2026-12-v38/README.md) for the OpenAI workflow, the development results and the release checks. The [v37 course-scale evaluation](2026-12-scale/README.md) covers the production question audit, source matching, the Claude workflow and the curator guide. The [September 20 architecture sweep](2026-09-20-architecture-sweep/README.md) covered an earlier Learn path.
 
 ## Historical benchmark of 15 Learn questions
 

@@ -1,13 +1,12 @@
 <script lang="ts">
 	import CircleHelp from '@lucide/svelte/icons/circle-help';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Layers from '@lucide/svelte/icons/layers';
 	import {
 		selectedContextSize,
 		SOURCE_CONTEXT_TARGET,
 		type PageCharacterCount
 	} from '../source/sourceContext';
 
-	// How much of the document the agent will read, in pages rather than tokens.
 	let {
 		pageStats,
 		selectedPageNumbers,
@@ -26,7 +25,7 @@
 
 	const size = $derived(selectedContextSize(pageStats ?? [], selectedPageNumbers));
 	const known = $derived(Boolean(pageStats) && size.complete && !loading && !error);
-	const tooBroad = $derived(known && size.estimatedTokens > SOURCE_CONTEXT_TARGET.max);
+	const longSelection = $derived(known && size.estimatedTokens > SOURCE_CONTEXT_TARGET.max);
 	const filled = $derived(
 		Math.min(100, (size.estimatedTokens / SOURCE_CONTEXT_TARGET.broad) * 100)
 	);
@@ -35,17 +34,16 @@
 {#if !error}
 	<section
 		class="text-xs {compact ? 'border-t border-border px-4 py-2.5' : 'mt-4'}"
-		aria-label="Source the agent will read"
+		aria-label="Selected source material"
 	>
 		<p class="flex flex-wrap items-center gap-1.5 text-foreground/55" aria-live="polite">
 			<span>
 				{#if known}
-					The agent will read {size.pageCount}
-					page{size.pageCount === 1 ? '' : 's'} of this document.
+					{size.pageCount} source page{size.pageCount === 1 ? '' : 's'} selected.
 				{:else if loading}
-					Measuring how much of this document the agent will read…
+					Measuring selected pages…
 				{:else}
-					Nothing selected for the agent to read yet.
+					Choose source pages to start.
 				{/if}
 			</span>
 			<a
@@ -69,24 +67,17 @@
 					? Math.min(size.estimatedTokens, SOURCE_CONTEXT_TARGET.broad)
 					: undefined}
 				aria-valuetext={known
-					? `${size.pageCount} pages selected. The shaded band is the size that tends to give the sharpest questions.`
+					? `${size.pageCount} pages selected. Long selections are split into sections.`
 					: 'Not measured yet'}
 			>
-				<div class="target-band"></div>
-				<div
-					class="context-fill"
-					class:broad={tooBroad}
-					style:width={`${known ? filled : 0}%`}
-				></div>
+				<div class="context-fill" style:width={`${known ? filled : 0}%`}></div>
 			</div>
 		{/if}
 
-		{#if tooBroad}
-			<p class="mt-1.5 flex items-start gap-2 leading-relaxed text-warning-ink">
-				<TriangleAlert size={13} class="mt-0.5 shrink-0" />
-				<span
-					>That's a lot at once, so questions may get shallow. Narrow it down for sharper ones.</span
-				>
+		{#if longSelection}
+			<p class="mt-1.5 flex items-start gap-2 leading-relaxed text-foreground/65">
+				<Layers size={13} class="mt-0.5 shrink-0" />
+				<span>Studio splits long selections into sections. Each draft cites the text it uses.</span>
 			</p>
 		{/if}
 	</section>
@@ -101,23 +92,12 @@
 		overflow: hidden;
 		background: var(--muted-strong);
 	}
-	.target-band {
-		position: absolute;
-		inset-block: 0;
-		left: 15%;
-		width: 35%;
-		background: color-mix(in oklab, var(--primary) 15%, var(--muted));
-		border-inline: 1px solid color-mix(in oklab, var(--primary) 35%, transparent);
-	}
 	.context-fill {
 		position: relative;
 		height: 100%;
 		border-radius: inherit;
 		background: var(--primary);
 		transition: width 160ms ease;
-	}
-	.context-fill.broad {
-		background: var(--warning);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.context-fill {

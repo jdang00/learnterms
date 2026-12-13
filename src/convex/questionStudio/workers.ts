@@ -15,7 +15,9 @@ import { draftBatch } from './draftBatch';
 import { loadMarkdownPages, selectPages } from './sourceRetrieval';
 import { selectedSourcePages } from './pageSelection';
 import { clampTopic } from './planning';
-import { HARNESS_VERSION } from './quality';
+import { jobVersion, HARNESS_VERSION } from './version';
+import { sectionPlan } from './sectionPlan';
+import { readingWeights } from './refill';
 import { searchExemplars } from './exemplarBank';
 import { exemplarTiers } from './exemplars';
 import { retryConflict } from './retry';
@@ -53,7 +55,8 @@ async function load(
 		jobId,
 		clerkUserId,
 		deadline: job.createdAt + runDuration(job.requestedCount),
-		workerIndex
+		workerIndex,
+		harnessVersion: jobVersion(job)
 	});
 	return {
 		job,
@@ -78,6 +81,7 @@ export const prepare = internalAction({
 		if (!data) return null;
 		const { job, pages, counts, context, caller, avoid, focus } = data;
 		const { refresh } = args;
+		const compact = jobVersion(job) === HARNESS_VERSION;
 		if (
 			refresh &&
 			(job.candidates.length >= job.requestedCount ||
@@ -125,7 +129,7 @@ export const prepare = internalAction({
 			const remaining = remainingCounts(counts, job.candidates);
 			const gapInput = { ...input, counts: remaining };
 			const [links, gaps] = await Promise.all([
-				remaining.criticalThinking > 0 && job.requestedCount >= 8
+				remaining.criticalThinking > 0 && (compact || job.requestedCount >= 8)
 					? planPaths(gapInput, caller)
 					: [],
 				findGaps(gapInput, topicsCovered, caller)
@@ -135,6 +139,33 @@ export const prepare = internalAction({
 				jobId: job._id,
 				round: job.production!.round,
 				objectives
+			});
+			return null;
+		}
+		if (compact) {
+			const first = sectionPlan(input);
+			const reservation = await retryConflict(() =>
+				ctx.runMutation(internal.questionStudio.production.reserveIdeas, {
+					jobId: job._id,
+					objectives: first
+				})
+			);
+			if (!reservation) return null;
+			let objectives = first;
+			if (reservation.busy) {
+				const busyInput = { ...input, avoid: reservation.avoid };
+				const gaps = await findGaps(busyInput, [], caller);
+				objectives = [
+					...(await coordinatePlan(gaps, reservation.avoid, caller)),
+					...sectionPlan(input, undefined, 1)
+				];
+			}
+			await ctx.runMutation(internal.questionStudio.production.installPlan, {
+				jobId: job._id,
+				objectives,
+				supportPages: supportScope(input),
+				readingWeights: readingWeights(scoped, input.avoid),
+				warnings: []
 			});
 			return null;
 		}
@@ -192,16 +223,20 @@ async function runBatch(
 	let candidates: CandidateQuestion[] = [];
 	let decisions: { topicId: string; fact: string }[] = [];
 	let failed = false;
+	let harnessVersion: ReturnType<typeof jobVersion> = HARNESS_VERSION;
 	let reasons: string[] = [];
 	let failures: { slotId: string; reasons: string[]; previous?: string }[] = [];
 	try {
 		const data = await read();
 		if (!data) return null;
 		const { job, pages, context, avoid, focus } = data;
+		harnessVersion = jobVersion(job);
+		const compact = harnessVersion === HARNESS_VERSION;
 		const caller = meteredCaller(ctx, {
 			jobId,
 			clerkUserId: args.clerkUserId,
 			workerIndex,
+			harnessVersion,
 			deadline: job.createdAt + runDuration(job.requestedCount)
 		});
 		const batch = job.plan?.workerBatches[workerIndex];
@@ -210,7 +245,7 @@ async function runBatch(
 		const prior = job.plan.topicAllocations
 			.filter((a) => {
 				const i = job.plan!.workerBatches.findIndex((b) => b.taskId === a.taskId);
-				return i < workerIndex && !job.completedWorkers?.includes(i);
+				return i < workerIndex && !job.completedWorkers?.includes(i) && (!compact || !a.section);
 			})
 			.map((a) => a.notes);
 		const reserved = [...prior, ...context.reservedObjectives];
@@ -225,10 +260,13 @@ async function runBatch(
 				focus,
 				avoid,
 				reserved,
-				examples: (query) =>
-					searchExemplars(ctx, { ...query, tiers: exemplarTiers(query.questionType) }).catch(
-						() => []
-					)
+				sectionAuthor: compact,
+				examples: compact
+					? undefined
+					: (query) =>
+							searchExemplars(ctx, { ...query, tiers: exemplarTiers(query.questionType) }).catch(
+								() => []
+							)
 			},
 			caller
 		);
@@ -269,7 +307,7 @@ async function runBatch(
 						[...new Set(result.calls.flatMap((c) => (c.model ? [c.model] : [])))].join('+') ||
 						job.model,
 					jobId,
-					harnessVersion: HARNESS_VERSION,
+					harnessVersion,
 					reviewMode: 'independent',
 					sourceDocumentId: job.documentId
 				}
@@ -299,7 +337,7 @@ async function runBatch(
 			drafted_count: candidates.length,
 			failed,
 			latency_ms: Date.now() - started,
-			harness_version: HARNESS_VERSION
+			harness_version: harnessVersion
 		}
 	});
 	return null;

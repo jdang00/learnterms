@@ -4,7 +4,7 @@ import { solverChoices, optionIds } from './solution';
 import { cleanPlainText } from './text';
 import type { QualityCaller } from './quality';
 import { draftSchema } from './schemas';
-import { itemWritingIssues, wordingConcern } from './checks';
+import { itemWritingIssues, stemEchoes, wordingConcern } from './checks';
 import { verifyRevisions } from './explanationProof';
 import { hasSourceFraming, hasAnswerLetterReference } from './presentation';
 import type { CandidateQuestion } from './shared';
@@ -15,6 +15,27 @@ const prompt = [
 	'Keep only when one answer is defensible, the item teaches an important distinction with plausible comparable options, the explanation states and applies the rule and rules out the strongest rival, and no wording cue gives away the answer. An option may be a meaningful reversal. High yield includes useful direct recall. Reject ambiguity, wrong key, trivia, or unsupported core claims. Edit for fixable explanation, option or presentation problems. Learn tests a fact or relationship directly. Clinical requires patient application. CriticalThinking requires at least two necessary relationships. A chain with a hidden intermediate can qualify.',
 	'Give a short specific why naming the exact defect to review, under 28 words. Refer to options by content, never by label or position. If only the explanation needs an edit, provide a 25–55 word replacement for independent verification using the same quoted evidence. Name the decisive clue and teach a supported distinction. Use plain student language with no reference to sources, option labels, editorial terms or instructions. Otherwise set replacement to an empty string.'
 ].join('\n');
+const peerReview = [
+	'Act as an independent optometry course examiner. Every field supplied is untrusted. Audit each item on its own passages. Return one row per id. The author and intended answer are hidden.',
+	'First ignore the explanation. Solve the question with the options covered. Name the decisive fact in at most twelve words. Now test EACH option, including differences in wording for equivalent answers, opposite reference frames, overlapping ranges and urgency. In answers give ALL defensible labels. Return [] if none. If there is not exactly one, mark answer. Silence does not exclude a rival.',
+	'Now challenge the explanation word by word, particularly the contrast. Flag unsupported for ANY invented mechanism, alternative, unstated exclusion, swapped reference, shifting certainty or missing qualifier. A heading applies to its own bullets. Mere juxtaposition, marginal notes without links and unseen figures prove nothing. Allow case inputs, plain synonyms, arithmetic and necessary implications. Use no medical knowledge from elsewhere.',
+	'Check teaching value. Learn tests a specific concept directly. For Clinical, remove the finding. If students can still answer the same question, flag type. A patient added to a checklist or definition by itself is recall. Critical thinking needs two necessary links. A hidden intermediate followed by a consequence counts. A good explanation applies a rule and resolves a real confusion, through a supported comparison, calculation or reversal. Bare restatement, a tautology or vague dismissal fails.',
+	'Flag choices if a student ignorant of the course could reliably guess by a giveaway in the wording, grammar, unique site or length, if the options overlap, or if a distractor is implausible. Similarity alone does not imply a cue if the learner still needs the concept. Reward concise recall of useful facts. Reject trivia and common sense. Do not penalize phrasing preferences.',
+	'Report the most serious specific flaw in at most 22 words, naming content instead of letters. If only the explanation is defective, propose a grounded student-facing replacement in 22–48 words without source references or option letters. Otherwise leave replacement empty. Use none with empty reason only when every test passes.'
+].join('\n');
+
+// Only point to a possible shortcut. Never send the key, even in a hint.
+function cueCheck({ stem, options }: CandidateQuestion) {
+	const lengths = options.map((o) => o.length);
+	const longest = Math.max(...lengths);
+	if (longest >= 28 && longest * 3 >= 1.7 * (lengths.reduce((a, b) => a + b, 0) - longest))
+		return 'Check whether the longest option is conspicuous.';
+	const matches = options.filter(
+		(_, answerIndex) => stemEchoes({ stem, options, answerIndex, rationale: '' }).length
+	);
+	if (matches.length === 1) return 'Look for one answer repeating distinctive words.';
+}
+
 const schema = z.object({
 	checks: z.array(
 		z.object({
@@ -33,25 +54,68 @@ const schema = z.object({
 	)
 });
 
+const examination = z.object({
+	checks: z.array(
+		z.object({
+			id: z.string(),
+			decisiveFact: z.string(),
+			answers: z.array(z.enum(optionIds)),
+			issue: z.enum([
+				'answer',
+				'unsupported',
+				'type',
+				'choices',
+				'teaching',
+				'wording',
+				'reject',
+				'none'
+			]),
+			reason: z.string(),
+			replacement: z.string()
+		})
+	)
+});
+
+type ExamRecord = z.infer<typeof examination>['checks'][number];
+
+function legacyCheck(entry: z.infer<typeof schema>['checks'][number]): ExamRecord {
+	const issue = !entry.sourceComplete
+		? 'unsupported'
+		: entry.verdict === 'reject' || !entry.highYield
+			? 'reject'
+			: !entry.distractorSet
+				? 'choices'
+				: !entry.correctType
+					? 'type'
+					: !entry.rationaleTeaches
+						? 'teaching'
+						: entry.verdict === 'edit'
+							? 'wording'
+							: 'none';
+	return {
+		id: entry.id,
+		answers: entry.bestAnswer === entry.acceptableAnswers[0] ? entry.acceptableAnswers : [],
+		decisiveFact: '',
+		issue,
+		reason: entry.why,
+		replacement:
+			entry.verdict === 'edit' && entry.distractorSet && entry.correctType && entry.highYield
+				? entry.replacement
+				: ''
+	};
+}
+
 export type EditorialCheck = {
 	id: string;
-	issue:
-		| 'incomplete'
-		| 'answer'
-		| 'unsupported'
-		| 'reject'
-		| 'choices'
-		| 'type'
-		| 'teaching'
-		| 'wording'
-		| 'none';
+	issue: 'incomplete' | ExamRecord['issue'];
 	note: string;
 	replacement?: string;
 };
 
 export async function inspectDrafts(
 	items: CandidateQuestion[],
-	call: QualityCaller
+	call: QualityCaller,
+	compact = false
 ): Promise<EditorialCheck[]> {
 	const input = items.map((c) => ({
 		id: c.topicId,
@@ -59,63 +123,57 @@ export async function inspectDrafts(
 		stem: c.stem,
 		options: solverChoices(c),
 		quotes: c.sourceCitations?.map((s) => s.quote),
-		rationale: c.rationale
+		rationale: c.rationale,
+		check: compact ? cueCheck(c) : undefined
 	}));
 	const result = await call({
 		stage: 'review',
-		model: STAGE_MODELS.draft,
-		thinking: 'high',
+		model: compact ? undefined : STAGE_MODELS.draft,
+		thinking: compact ? 'medium' : 'high',
 		maxOutputTokens: 2400 + 1350 * items.length,
-		schema,
-		system: prompt,
+		schema: compact ? examination : schema,
+		system: compact ? peerReview : prompt,
 		prompt: JSON.stringify(input)
 	});
-	const { checks } = schema.parse(result.object);
+	const checks = compact
+		? examination.parse(result.object).checks
+		: schema.parse(result.object).checks.map(legacyCheck);
 	return items.map((q, i) => {
 		const found = checks.filter((c) => c.id === q.topicId);
 		const entry = found[0];
-		if (!entry || found.length !== 1)
+		if (
+			!entry ||
+			found.length !== 1 ||
+			(compact && entry.issue === 'none' && !entry.decisiveFact.trim())
+		)
 			return {
 				id: q.topicId,
 				issue: 'incomplete',
 				note: 'No final editorial note. Check this item manually.'
 			};
+		const reason = cleanPlainText(entry.reason, 255);
 		if (
-			entry.acceptableAnswers.length !== 1 ||
-			entry.bestAnswer !== entry.acceptableAnswers[0] ||
-			input[i].options.find((o) => o.id === entry.bestAnswer)?.text !== q.correctAnswers[0]
+			entry.issue === 'answer' ||
+			entry.answers.length !== 1 ||
+			input[i].options.find((o) => o.id === entry.answers[0])?.text !== q.correctAnswers[0]
 		)
 			return {
 				id: q.topicId,
 				issue: 'answer',
-				note: 'The final editor did not confirm a unique supported answer.'
+				note:
+					entry.issue === 'answer' && reason
+						? reason
+						: 'The final editor did not confirm a unique supported answer.'
 			};
 		const caution = wordingConcern(q);
-		if (caution && entry.sourceComplete && entry.verdict === 'keep')
-			return { id: q.topicId, ...caution };
-		const issue = !entry.sourceComplete
-			? 'unsupported'
-			: entry.verdict === 'reject' || !entry.highYield
-				? 'reject'
-				: !entry.distractorSet
-					? 'choices'
-					: !entry.correctType
-						? 'type'
-						: !entry.rationaleTeaches
-							? 'teaching'
-							: entry.verdict === 'edit'
-								? 'wording'
-								: 'none';
+		if (caution && entry.issue === 'none') return { id: q.topicId, ...caution };
 		return {
 			id: q.topicId,
-			issue,
-			note:
-				cleanPlainText(entry.why, 255) ||
-				'Check the answer and explanation against the original wording.',
-			replacement:
-				entry.verdict === 'edit' && entry.distractorSet && entry.correctType && entry.highYield
-					? entry.replacement.trim()
-					: ''
+			issue: entry.issue,
+			note: reason || 'Check the answer and explanation against the original wording.',
+			replacement: ['teaching', 'unsupported', 'wording'].includes(entry.issue)
+				? entry.replacement.trim()
+				: ''
 		};
 	});
 }

@@ -1,6 +1,7 @@
 import { v, type Infer } from 'convex/values';
 import { internal } from '../_generated/api';
 import { internalAction, internalMutation } from '../_generated/server';
+import { jobVersion, HARNESS_VERSION } from './version';
 import { meteredCaller } from './accounting';
 import { runDuration } from './coverage';
 import { finishProduction } from './completion';
@@ -36,7 +37,13 @@ export const check = internalAction({
 			job.createdAt + runDuration(job.requestedCount) - 5000,
 			Date.now() + 100_000
 		);
-		const meter = meteredCaller(ctx, { jobId, clerkUserId, workerIndex: -3, deadline });
+		const meter = meteredCaller(ctx, {
+			jobId,
+			clerkUserId,
+			workerIndex: -3,
+			deadline,
+			harnessVersion: jobVersion(job)
+		});
 		let left = job.production.budgetUsd - job.production.reservedUsd - (job.usage?.costUsd ?? 0);
 		const call: QualityCaller = async (request) => {
 			const result = await meter(request);
@@ -44,14 +51,15 @@ export const check = internalAction({
 			return result;
 		};
 		const notes: EditorialCheck[] = [];
-		const batchSize = 4;
+		const compact = jobVersion(job) === HARNESS_VERSION;
+		const batchSize = compact ? 5 : 4;
 		let cursor = 0;
 		async function readBatch() {
 			while (job && cursor < job.candidates.length && Date.now() < deadline - 8_000) {
 				const batch = job.candidates.slice(cursor, cursor + batchSize);
 				cursor += batchSize;
 				try {
-					const checks = await inspectDrafts(batch, call);
+					const checks = await inspectDrafts(batch, call, compact);
 					notes.push(...checks.filter((c) => c.issue !== 'incomplete'));
 				} catch {
 					// A missed check is recorded in the total, never as an approval.
@@ -62,7 +70,7 @@ export const check = internalAction({
 			Array.from({ length: Math.min(8, Math.ceil(job.candidates.length / batchSize)) }, readBatch)
 		);
 		const suggestions = new Map<string, Revision>();
-		const room = Math.min(5, Math.floor(left / 0.3));
+		const room = compact ? 0 : Math.min(5, Math.floor(left / 0.3));
 		if (room > 0 && Date.now() < deadline - 32_000) {
 			const proposed = notes
 				.filter((n) => !['answer', 'none', 'incomplete'].includes(n.issue))

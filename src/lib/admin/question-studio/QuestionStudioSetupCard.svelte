@@ -394,6 +394,8 @@
 					class="ml-auto max-w-full gap-2 px-3 sm:px-7"
 					disabled={!canGenerate ||
 						isGenerating ||
+						coverage.isLoading ||
+						!!coverage.data?.launchWarning ||
 						(coverage.data !== undefined && coverage.data.room < totalRequested)}
 					onclick={onGenerate}
 				>
@@ -403,7 +405,7 @@
 			</div>
 			{#if totalRequested}
 				<p class="mt-2 text-right text-xs text-muted-foreground">
-					Generation budget ${runBudget(totalRequested).toFixed(2)} · Drafts stay private until published
+					OpenAI budget ${runBudget(totalRequested).toFixed(2)} · Drafts stay private until published
 				</p>
 			{/if}
 		</Card.Content>

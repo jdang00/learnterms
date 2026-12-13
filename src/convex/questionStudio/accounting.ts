@@ -1,3 +1,6 @@
+import { env } from '../_generated/server';
+import { callOpenAI, estimateOpenAICost, OPENAI_PRICING_DATE } from './openAI';
+import { studioRoute } from './studioPolicy';
 import { internal } from '../_generated/api';
 import type { ActionCtx } from '../_generated/server';
 import type { Id } from '../_generated/dataModel';
@@ -8,7 +11,8 @@ import {
 	PRICING_DATE,
 	QuestionProviderError
 } from './provider';
-import { HARNESS_VERSION, type QualityCaller, type QualityCallResult } from './quality';
+import type { QualityCaller, QualityCallResult } from './quality';
+import { HARNESS_VERSION, PREVIOUS_VERSION } from './version';
 import { estimateQualityInputTokens } from './tokenEstimate';
 import { retryConflict } from './retry';
 import { captureTelemetry } from './runtime';
@@ -20,6 +24,7 @@ export function meteredCaller(
 		clerkUserId: string;
 		deadline: number;
 		workerIndex: number;
+		harnessVersion: typeof HARNESS_VERSION | typeof PREVIOUS_VERSION;
 	}
 ): QualityCaller {
 	return async (request) => {
@@ -27,12 +32,17 @@ export function meteredCaller(
 		const started = Date.now();
 		const input = estimateQualityInputTokens(request);
 		const allowance = input + request.maxOutputTokens;
-		const model = request.model ?? STAGE_MODELS.leanDraft;
-		const maxCost = estimateClaudeCost(model, {
-			input: 0,
-			cacheWrite: input,
-			output: request.maxOutputTokens
-		});
+		if (args.harnessVersion !== HARNESS_VERSION && args.harnessVersion !== PREVIOUS_VERSION)
+			throw Error('Unknown Studio version.');
+		const route = args.harnessVersion === HARNESS_VERSION ? studioRoute(request.stage) : null;
+		const model = route?.model ?? request.model ?? STAGE_MODELS.leanDraft;
+		const maxCost = route
+			? estimateOpenAICost(route.model, {
+					inputTokens: input,
+					cacheWriteTokens: input,
+					outputTokens: request.maxOutputTokens
+				})
+			: estimateClaudeCost(model, { input: 0, cacheWrite: input, output: request.maxOutputTokens });
 		while (true) {
 			if (Date.now() > deadline - 4000) throw Error('Run time limit reached.');
 			const limited = await retryConflict(() =>
@@ -56,14 +66,16 @@ export function meteredCaller(
 		let res: QualityCallResult;
 		let failure: QuestionProviderError | undefined;
 		try {
-			res = await callQualityModel(
-				{
-					...request,
-					model,
-					timeoutMs: Math.min(90000, Math.max(1, deadline - Date.now() - 2500))
-				},
-				process.env.ANTHROPIC_API_KEY!
-			);
+			const timed = {
+				...request,
+				timeoutMs: Math.min(90000, Math.max(1, deadline - Date.now() - 2500))
+			};
+			res = route
+				? await callOpenAI(timed, env.OPENAI_API_KEY ?? '', route.model, route.effort)
+				: await callQualityModel(
+						{ ...timed, model: request.model ?? STAGE_MODELS.leanDraft },
+						process.env.ANTHROPIC_API_KEY!
+					);
 		} catch (error) {
 			if (!(error instanceof QuestionProviderError)) throw error;
 			failure = error;
@@ -83,13 +95,19 @@ export function meteredCaller(
 				cacheWriteTokens: res.cacheWriteTokens,
 				costUsd: res.costUsd,
 				costEstimated: res.costEstimated,
-				releaseUsd: res.costUsd !== undefined || res.httpStatus === 429 ? maxCost : undefined,
+				releaseUsd:
+					res.costUsd !== undefined ||
+					res.httpStatus === 429 ||
+					(!!route && [400, 401, 402, 403, 404, 422].includes(res.httpStatus ?? 0))
+						? maxCost
+						: undefined,
 				latencyMs: res.latencyMs,
 				waitMs,
 				providerBlocked:
 					!!failure &&
 					([401, 402, 403].includes(res.httpStatus ?? 0) ||
-						(res.httpStatus === 400 && /credit balance|billing/i.test(failure.message)))
+						/credit balance|billing/i.test(failure.message) ||
+						(!!route && [400, 404, 422].includes(res.httpStatus ?? 0)))
 			})
 		);
 		if (actualTokens > 0 || res.httpStatus === 429)
@@ -114,7 +132,7 @@ export function meteredCaller(
 				ai_span_name: 'Question Studio ' + request.stage,
 				ai_model: res.model,
 				requested_model: model,
-				ai_provider: 'anthropic',
+				ai_provider: route ? 'openai' : 'anthropic',
 				ai_service_tier: res.serviceTier,
 				ai_input_tokens: res.inputTokens,
 				ai_output_tokens: res.outputTokens,
@@ -123,7 +141,7 @@ export function meteredCaller(
 				ai_total_cost_usd: res.costUsd ?? null,
 				cost_estimated: res.costEstimated ?? false,
 				cost_unknown: res.costUsd === undefined,
-				pricing_date: PRICING_DATE,
+				pricing_date: route ? OPENAI_PRICING_DATE : PRICING_DATE,
 				reservation_wait_ms: waitMs,
 				estimated_input_tokens: input,
 				reserved_tokens: allowance,
@@ -135,9 +153,9 @@ export function meteredCaller(
 				finish_reason: res.finishReason,
 				reasoning_tokens: res.reasoningTokens,
 				stage: request.stage,
-				thinking: request.thinking,
+				thinking: route?.effort ?? request.thinking,
 				pipeline: 'verified',
-				harness_version: HARNESS_VERSION,
+				harness_version: args.harnessVersion,
 				job_id: jobId,
 				worker_index: workerIndex
 			}

@@ -1,7 +1,7 @@
 import { courseMatcher, includeCourseMatches } from './courseCoverage';
 import { syncDecision } from '../questions/decisionIndex';
 import { authCuratorMutation } from '../authQueries';
-import { reviewFlags } from './checks';
+import { publicationFlags } from './checks';
 import { candidateRows, moduleInventory, selectionRisks } from './inventory';
 import { ConvexError, v } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -14,7 +14,7 @@ import { candidateToQuestionInsert, mechanicalCandidateGate } from './candidates
 import { duplicateScorer, scoreDuplicateRisk } from './duplicates';
 import { hydrateGenerationJob } from './jobRows';
 import { answerPosition, assertStandaloneRationale } from './presentation';
-import { HARNESS_VERSION } from './quality';
+import { jobVersion } from './version';
 
 import { MAX_GENERATED_QUESTIONS, MAX_QUESTIONS_PER_MODULE, candidateValidator } from './shared';
 
@@ -189,7 +189,7 @@ export const saveSelectedCandidates = mutation({
 		if (
 			args.status === 'published' &&
 			stored.production &&
-			reviewFlags(job.candidates, stored.production.editorial?.flaggedIndexes).some(
+			publicationFlags(job.candidates, stored.production).some(
 				(i) => args.candidateIndexes.includes(i) && !args.confirmedFlags?.includes(i)
 			)
 		)
@@ -205,7 +205,7 @@ export const saveSelectedCandidates = mutation({
 			candidates.some(
 				(c) =>
 					!c.questionType ||
-					(c.metadata.harnessVersion !== HARNESS_VERSION &&
+					(c.metadata.harnessVersion !== jobVersion(stored) &&
 						!(
 							c.metadata.harnessVersion === 'question-types-v36' &&
 							!stored.production &&

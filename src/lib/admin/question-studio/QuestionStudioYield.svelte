@@ -1,12 +1,21 @@
 <script lang="ts">
-	import { formatUsd, type AgentJob } from './questionStudioRun';
+	import { HARNESS_VERSION } from '../../../convex/questionStudio/version';
+	import { formatUsd, unitPrice, type AgentJob } from './questionStudioRun';
 	import { questionTypes, questionTypeLabel } from './questionStudioTypes';
 	import { Button } from '#lib/components/ui/button/index.js';
 	let {
 		job,
 		onFill,
+		kept = 0,
+		selected = 0,
 		disabled = false
-	}: { job: AgentJob; onFill?: () => void; disabled?: boolean } = $props();
+	}: {
+		job: AgentJob;
+		onFill?: () => void;
+		kept?: number;
+		selected?: number;
+		disabled?: boolean;
+	} = $props();
 	const current = $derived(
 		job.candidates.filter((_, i) => !job.skippedCandidateIndexes?.includes(i))
 	);
@@ -38,14 +47,30 @@
 					{job.blockedDuplicateCount === 1 ? 'repeat' : 'repeats'}</span
 				>
 			{/if}
-			<span class="ml-auto text-foreground/65"
-				>{#if !job.usage}Budget {formatUsd(job.production.budgetUsd)}{:else}Est. {formatUsd(
-						job.usage.costUsd
-					)} / {formatUsd(job.production.budgetUsd)} budget{job.usage.calls >
-					job.usage.costKnownCalls
-						? ' · partial cost'
-						: ''}{/if}</span
-			>
+			<div class="ml-auto flex flex-wrap items-baseline gap-x-3 gap-y-1 text-foreground/65">
+				{#if job.production.harnessVersion === HARNESS_VERSION}
+					<span class="font-medium text-foreground/80">OpenAI · v38</span>
+				{/if}
+				{#if job.usage}
+					<span
+						>Est. {formatUsd(job.usage.costUsd)} / {formatUsd(job.production.budgetUsd)} budget</span
+					>
+					{#if job.usage.costKnownCalls < job.usage.calls}
+						<span class="text-warning-ink">Partial cost</span>
+					{:else if job.status === 'ready' && job.candidates.length}
+						{#if kept}
+							<span
+								>{unitPrice(job.usage.costUsd / kept)}
+								{selected ? 'per question if saved' : 'per saved question'}</span
+							>
+						{:else}
+							<span>{unitPrice(job.usage.costUsd / job.candidates.length)} per draft</span>
+						{/if}
+					{/if}
+				{:else}
+					<span>Budget {formatUsd(job.production.budgetUsd)}</span>
+				{/if}
+			</div>
 		</div>
 		{#if job.status === 'ready' && job.candidates.length}
 			{@const checked = job.production.editorial?.checked ?? 0}
@@ -65,6 +90,16 @@
 		{#if job.production.coverageWarning}<p class="mt-1 text-warning-ink">
 				{job.production.coverageWarning}
 			</p>{/if}
+		{#if job.overlapCheck === 'checking'}
+			<p class="mt-1 text-muted-foreground">Checking the bank and open drafts for new overlaps…</p>
+		{:else if job.overlapCheck === 'unavailable' || job.overlapCheck === 'limited'}
+			<p class="mt-1 text-warning-ink">
+				{job.overlapCheck === 'limited'
+					? 'Some course questions were outside the comparison.'
+					: 'Could not refresh overlaps. Reopen this run to try again.'}
+				Check related work before saving.
+			</p>
+		{/if}
 		{#if partial}
 			<div
 				class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2"

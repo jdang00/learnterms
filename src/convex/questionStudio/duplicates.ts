@@ -1,4 +1,10 @@
-import { neighborIndexes } from './neighbors';
+import {
+	explanationPhrases,
+	namedDecision,
+	neighborIndexes,
+	sharedTerms,
+	sharesClue
+} from './neighbors';
 import type { DuplicateContext, QualitySlot } from './quality';
 import type { Id } from '../_generated/dataModel';
 import type { CandidateQuestion, DuplicateRisk, ExistingQuestionSummary } from './shared';
@@ -53,20 +59,42 @@ function profile(q: CandidateQuestion | ExistingQuestionSummary) {
 	const saved = '_id' in q;
 	const answer = saved ? answerText(q) : q.correctAnswers.join(' / ');
 	const reason = saved ? (q.rationale ?? q.searchText ?? '') : q.rationale;
+	const documentId = saved ? q.sourceDocumentId : q.metadata?.sourceDocumentId;
 	const stem = features(q.stem);
 	const rationale = features(reason);
+	const key = answer.toLowerCase().replace(HTML_TAG, '').trim().replace(/\s+/g, ' ');
 	return {
 		stem,
 		rationale,
+		documentId,
+		pages: q.sourcePageNumbers ?? [],
+		phrases:
+			documentId && q.sourcePageNumbers?.length && q.rationale
+				? explanationPhrases(q.stem, q.rationale)
+				: undefined,
 		concept: saved ? new Set<string>() : features(q.stem + ' ' + reason).words,
 		objective: q.objective ? features(q.objective) : undefined,
-		key: answer.toLowerCase().replace(HTML_TAG, '').trim().replace(/\s+/g, ' '),
+		key,
+		decision: namedDecision(key, stem.words, rationale.words),
 		answer: features(answer).words
 	};
 }
 type Profile = ReturnType<typeof profile>;
 function answerSimilarity(a: Profile, b: Profile) {
 	return a.key && a.key === b.key ? 1 : jaccard(a.answer, b.answer);
+}
+
+/** Reversing a comparison can change both the stem and the key. A common
+ * passage plus repeated reasoning warrants a side-by-side review. */
+function repeatsExplanation(a: Profile, b: Profile) {
+	return (
+		a.phrases &&
+		b.phrases &&
+		a.documentId === b.documentId &&
+		a.pages.some((p) => b.pages.includes(p)) &&
+		sharedTerms(a.stem.words, b.stem.words, 3) &&
+		sharedTerms(a.phrases, b.phrases, 4)
+	);
 }
 
 /** Reuse immutable text profiles only within this transaction. Added rows participate
@@ -104,7 +132,13 @@ export function duplicateScorer() {
 				similarQuestionIds.push(existing._id);
 				continue;
 			}
-			if (stemScore >= 0.5 || answerScore >= 0.65 || rationaleScore >= 0.62) {
+			if (
+				stemScore >= 0.5 ||
+				answerScore >= 0.65 ||
+				rationaleScore >= 0.62 ||
+				sharesClue(a.decision, b.decision) ||
+				repeatsExplanation(a, b)
+			) {
 				if (risk !== 'high') risk = 'medium';
 				similarQuestionIds.push(existing._id);
 			}
@@ -126,7 +160,11 @@ export function duplicateScorer() {
 			) {
 				risk = 'high';
 			} else if (
-				(stemScore >= 0.5 || rationaleScore >= 0.58 || conceptScore >= 0.42) &&
+				(stemScore >= 0.5 ||
+					rationaleScore >= 0.58 ||
+					conceptScore >= 0.42 ||
+					sharesClue(a.decision, b.decision) ||
+					repeatsExplanation(a, b)) &&
 				risk === 'low'
 			) {
 				risk = 'medium';

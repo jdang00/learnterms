@@ -1,3 +1,4 @@
+import { v } from 'convex/values';
 import { defineApp } from 'convex/server';
 import agent from '@convex-dev/agent/convex.config';
 import polar from '@convex-dev/polar/convex.config.js';
@@ -6,7 +7,7 @@ import rag from '@convex-dev/rag/convex.config.js';
 import r2 from '@convex-dev/r2/convex.config.js';
 
 import workflow from '@convex-dev/workflow/convex.config.js';
-const app = defineApp();
+const app = defineApp({ env: { OPENAI_API_KEY: v.optional(v.string()) } });
 app.use(workflow);
 // Studio and document ingestion need independent concurrency limits.
 app.use(workflow, { name: 'studioWorkflow' });

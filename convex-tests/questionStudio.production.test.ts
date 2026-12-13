@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, internal } from '../src/convex/_generated/api';
 import type { Id } from '../src/convex/_generated/dataModel';
 import { runDuration, type Objective } from '../src/convex/questionStudio/coverage';
-import { HARNESS_VERSION } from '../src/convex/questionStudio/quality';
+import { HARNESS_VERSION, PREVIOUS_VERSION } from '../src/convex/questionStudio/version';
 import { runBudget, type QuestionCounts } from '../src/convex/questionStudio/questionTypes';
 import type { CandidateQuestion, GenerationPlan } from '../src/convex/questionStudio/shared';
 import { setup } from './questionStudio.fixtures';
@@ -32,7 +32,7 @@ function pool(counts: QuestionCounts, start = 100): Objective[] {
 	);
 }
 
-async function fixture() {
+async function fixture(legacy = false) {
 	const { t, ids, owner } = await setup();
 	const destination = { moduleId: ids.moduleId, documentId: ids.documentId };
 	async function create(counts: QuestionCounts, objectives: Objective[], as = owner) {
@@ -50,6 +50,7 @@ async function fixture() {
 				status: 'running',
 				production: {
 					workflowId: 'test',
+					harnessVersion: legacy ? undefined : HARNESS_VERSION,
 					round: 0,
 					attempted: 0,
 					withheld: 0,
@@ -111,7 +112,7 @@ async function fixture() {
 						jobId,
 						sourceDocumentId: ids.documentId,
 						model: 'test',
-						harnessVersion: HARNESS_VERSION,
+						harnessVersion: legacy ? PREVIOUS_VERSION : HARNESS_VERSION,
 						reviewMode: 'independent'
 					}
 				};
@@ -364,7 +365,7 @@ test('a new reading adds only unsatisfied types with in-scope evidence and accep
 });
 
 test('removes cross-type repeats, compacts matching reviews and replenishes only the missing type', async () => {
-	const { t, owner, create, get, wave, claim, candidates, commit } = await fixture();
+	const { t, owner, create, get, wave, claim, candidates, commit } = await fixture(true);
 	const jobId = await create(mix(2, 1), pool(mix(3, 1)));
 	const first = await wave(jobId);
 	const plan = (await get(jobId))!.plan!;
@@ -499,7 +500,7 @@ test('skipping releases coverage, prevents stale saves and requires new work to 
 });
 
 test('a stronger alternative replaces a weak one only after review and preserves the requested mix', async () => {
-	const { t, create, get, wave, claim, candidates, commit, owner } = await fixture();
+	const { t, create, get, wave, claim, candidates, commit, owner } = await fixture(true);
 	const jobId = await create(mix(3), pool(mix(5)));
 	const workers = await wave(jobId);
 	expect(workers).toEqual([0, 1]);

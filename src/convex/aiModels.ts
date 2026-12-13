@@ -25,3 +25,11 @@ export const STAGE_MODELS = {
 // Anthropic has no embeddings; these stay on OpenRouter so existing RAG indexes remain valid.
 export const EMBEDDING_MODEL = 'openai/text-embedding-3-large';
 export const EMBEDDING_DIMENSION = 3072;
+
+// Studio v38. Keep the evaluator separate from the runtime model choices.
+export const LUNA = 'gpt-6-luna';
+export const TERRA = 'gpt-6.1-terra';
+export const SOL = 'gpt-6.2-sol';
+export const ASTRA = 'gpt-6.3-astra';
+export const openAIModels = [LUNA, TERRA, SOL, ASTRA] as const;
+export type OpenAIModel = (typeof openAIModels)[number];

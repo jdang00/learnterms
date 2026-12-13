@@ -2,6 +2,7 @@ import type { Doc, Id } from '../_generated/dataModel';
 import type { QueryCtx } from '../_generated/server';
 import type { CandidateQuestion, ExistingQuestionSummary } from './shared';
 import { cleanPlainText } from './text';
+import { namedDecision, sharesClue } from './neighbors';
 
 type Reader = Pick<QueryCtx, 'db'>;
 type Entry = Doc<'questionDecisions'>;
@@ -97,12 +98,15 @@ function terms(q: Pick<CandidateQuestion, 'stem' | 'correctAnswers'> & { rationa
 	const stem = plain(q.stem);
 	const key = plain(q.correctAnswers.join(' / '));
 	const rationale = plain(q.rationale ?? '');
+	const cues = words(stem);
+	const explanation = words(rationale);
 	return {
 		stem,
 		key,
 		rationale,
-		words: words(stem),
-		explanation: words(rationale),
+		words: cues,
+		explanation,
+		decision: namedDecision(key, cues, explanation),
 		visual: visual.test(stem)
 	};
 }
@@ -121,7 +125,8 @@ export function courseMatcher(items: CourseQuestion[]) {
 			if (a.visual || b.visual || !a.key || !b.key) continue;
 			const sameKey = a.key === b.key;
 			const shared = common(a.words, b.words);
-			if (!sameKey && shared < 3) continue;
+			const repeated = sharesClue(a.decision, b.decision);
+			if (!sameKey && !repeated && shared < 3) continue;
 			const stem = shared / Math.max(1, a.words.size + b.words.size - shared);
 			const reasons = common(a.explanation, b.explanation);
 			const evidence = reasons / Math.max(1, a.explanation.size + b.explanation.size - reasons);
@@ -136,6 +141,7 @@ export function courseMatcher(items: CourseQuestion[]) {
 					(shared >= 3 && stem >= 0.45 && reasons >= 4 && evidence >= 0.36));
 			if (
 				strong ||
+				repeated ||
 				(sameKey && ((shared >= 2 && stem >= 0.35) || (reasons >= 4 && evidence >= 0.38))) ||
 				(shared >= 3 && (stem >= 0.67 || (stem >= 0.43 && (named || evidence >= 0.38))))
 			) {

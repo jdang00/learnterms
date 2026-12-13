@@ -3,13 +3,17 @@
 	export const meta: ShowcaseMeta = {
 		title: 'Question Studio',
 		summary: 'Review evidence, skip a draft, fill a gap and publish only after confirmation.',
-		updated: '2026-12-12',
+		updated: '2026-12-13',
 		sources: [
 			'src/lib/admin/question-studio/QuestionStudioNotice.svelte',
 			'src/lib/admin/question-studio/QuestionStudioOpenRuns.svelte',
 			'src/lib/admin/question-studio/QuestionStudioCoverage.svelte',
 			'src/lib/admin/question-studio/QuestionStudioRelated.svelte',
 			'src/lib/admin/question-studio/QuestionStudioYield.svelte',
+			'src/lib/admin/question-studio/QuestionStudioContextMeter.svelte',
+			'src/lib/admin/question-studio/QuestionStudioTelemetryStrip.svelte',
+			'src/lib/admin/question-studio/QuestionStudioPassage.svelte',
+			'src/lib/admin/question-studio/QuestionStudioWhyThis.svelte',
 			'src/lib/admin/question-studio/QuestionStudioRunStage.svelte',
 			'src/lib/admin/question-studio/QuestionStudioPublish.svelte',
 			'src/lib/admin/question-studio/QuestionStudioCandidateInspector.svelte',
@@ -20,6 +24,8 @@
 
 <script lang="ts">
 	import ShowcaseSection from '../ShowcaseSection.svelte';
+	import { HARNESS_VERSION } from '../../../convex/questionStudio/version';
+	import QuestionStudioContextMeter from '#lib/admin/question-studio/QuestionStudioContextMeter.svelte';
 	import QuestionStudioNotice from '#lib/admin/question-studio/QuestionStudioNotice.svelte';
 	import QuestionStudioRelated from '#lib/admin/question-studio/QuestionStudioRelated.svelte';
 	import QuestionStudioCoverage from '#lib/admin/question-studio/QuestionStudioCoverage.svelte';
@@ -107,7 +113,7 @@
 				noteFile: source,
 				chunkIndex: 0,
 				chunkTitle: q.name,
-				quote: q.quote,
+				quote: '### ' + q.name + '\n\n' + q.quote,
 				anchor: q.quote.split('.')[0]
 			}
 		],
@@ -192,6 +198,7 @@
 						? '3 of 4 ready. Select more material for 1 clinical question.'
 						: '3 ready for review.',
 		production: {
+			harnessVersion: HARNESS_VERSION,
 			workflowId: 'example',
 			editorial:
 				running || failed
@@ -265,6 +272,7 @@
 	title="Source coverage"
 	note="Check class and module coverage before assigning more work. Try narrowing the selection and undoing it."
 >
+	<QuestionStudioContextMeter {pageStats} selectedPageNumbers={chosen} track />
 	<QuestionStudioCoverage
 		inventory={{
 			moduleCount: 37,
@@ -274,6 +282,10 @@
 			pending: 2,
 			assigned: 3,
 			room: 113,
+			launchWarning:
+				phase === 'Failed'
+					? 'This module has 8 open runs. Finish or close a run here, or choose another module.'
+					: undefined,
 			pages: [
 				{ page: 2, saved: 2, pending: 0, active: false },
 				{ page: 3, saved: 2, pending: 0, active: false },
@@ -323,6 +335,9 @@
 				module: moduleTitle,
 				source,
 				requested: 4,
+				harnessVersion: HARNESS_VERSION,
+				costUsd: 0.08,
+				partialCost: false,
 				ready: 3,
 				saved: 0,
 				skipped: 0,
@@ -334,6 +349,9 @@
 				module: 'Visual perception',
 				source: 'Spatial frequency',
 				requested: 20,
+				harnessVersion: HARNESS_VERSION,
+				costUsd: 0.26,
+				partialCost: true,
 				ready: 11,
 				saved: 0,
 				skipped: 0,

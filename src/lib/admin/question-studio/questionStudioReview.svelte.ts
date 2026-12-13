@@ -185,6 +185,7 @@ export function unflaggedPicks(job: AgentJob | null | undefined, reviews: Candid
 		!job ||
 		job.status !== 'ready' ||
 		!pass ||
+		(job.overlapCheck && job.overlapCheck !== 'complete') ||
 		pass.checked !== job.candidates.length ||
 		job.production?.coverageWarning
 	)

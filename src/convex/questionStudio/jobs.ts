@@ -2,13 +2,7 @@ import { isSavedMapForSource } from './topicMaps';
 import { omit } from 'convex-helpers';
 import { beginProduction } from './workflow';
 import { scopeValidator } from './validators';
-import {
-	MAX_OPEN_PER_MODULE,
-	MAX_OPEN_PER_CREATOR,
-	candidateRows,
-	openCreatorJobs,
-	openModuleJobs
-} from './inventory';
+import { launchWarning, candidateRows, openCreatorJobs, openModuleJobs } from './inventory';
 import { authCuratorQuery } from '../authQueries';
 import { findUserByClerkId } from '../access';
 import { v } from 'convex/values';
@@ -22,10 +16,11 @@ import { hydrateGenerationJob, progressView, openWorkerState } from './jobRows';
 import { normalizeSelectedPages } from './pageSelection';
 import { validateCounts } from './planning';
 import { closePlan } from './completion';
-import { HARNESS_VERSION } from './quality';
+import { jobVersion } from './version';
+import { runQuote } from './questionTypes';
 import { questionStudioRateLimiter } from './runtime';
 import { MAX_GENERATED_QUESTIONS, candidateValidator } from './shared';
-import { STAGE_MODELS } from '../aiModels';
+import { SOL } from '../aiModels';
 
 function medianOf(values: number[]): number | null {
 	if (values.length === 0) return null;
@@ -45,6 +40,7 @@ export const createGenerationJob = mutation({
 		documentId: v.id('contentLib'),
 		moduleId: v.id('module'),
 		requestedCount: v.number(),
+		quote: v.optional(v.object({ version: v.string(), budgetUsd: v.number() })),
 		launch: v.optional(scopeValidator),
 		topicMap: v.optional(v.object({ id: v.id('questionStudioTopicMaps'), updatedAt: v.number() })),
 		sourceMode: v.optional(v.union(v.literal('topics'), v.literal('pages'))),
@@ -68,6 +64,12 @@ export const createGenerationJob = mutation({
 			throw new Error('Invalid question count');
 		if (args.counts && validateCounts(args.counts).total !== args.requestedCount)
 			throw new Error('Question mix must match the requested count');
+		const quote = runQuote(args.requestedCount);
+		if (
+			args.quote &&
+			(args.quote.version !== quote.version || args.quote.budgetUsd !== quote.budgetUsd)
+		)
+			throw Error('The Studio model or budget changed. Reload before starting a run.');
 		const sourceMode = args.sourceMode ?? 'topics';
 		const selectedPageNumbers =
 			sourceMode === 'pages'
@@ -79,13 +81,13 @@ export const createGenerationJob = mutation({
 		)
 			throw new Error('Source changed. Reload the pages before starting a run.');
 		const now = Date.now();
-		const model = STAGE_MODELS.leanDraft;
+		const model = SOL;
 		const [open, shared] = await Promise.all([
 			openCreatorJobs(ctx, user),
 			openModuleJobs(ctx, args.moduleId)
 		]);
-		if (open.length >= MAX_OPEN_PER_CREATOR || shared.length >= MAX_OPEN_PER_MODULE)
-			throw Error('Save or close an open run before starting another.');
+		const warning = launchWarning(open.length, shared.length);
+		if (warning) throw Error(warning);
 		const jobId = await ctx.db.insert('questionStudioJobs', {
 			classId: classDoc._id,
 			documentId: args.documentId,
@@ -389,7 +391,7 @@ export const claimGenerationJob = internalMutation({
 			properties: {
 				job_id: job._id,
 				requested_count: job.requestedCount,
-				harness_version: HARNESS_VERSION
+				harness_version: jobVersion(job)
 			}
 		});
 		return true;
@@ -442,6 +444,9 @@ export const listOpenRuns = authCuratorQuery({
 			source: v.string(),
 			status: v.string(),
 			requested: v.number(),
+			harnessVersion: v.optional(v.string()),
+			costUsd: v.optional(v.number()),
+			partialCost: v.optional(v.boolean()),
 			ready: v.number(),
 			saved: v.number(),
 			skipped: v.number(),
@@ -457,6 +462,9 @@ export const listOpenRuns = authCuratorQuery({
 				source: (await ctx.db.get(j.documentId))?.title ?? 'Unavailable source',
 				status: j.status,
 				requested: j.requestedCount,
+				harnessVersion: j.production ? jobVersion(j) : undefined,
+				costUsd: j.usage?.costUsd,
+				partialCost: j.usage && j.usage.calls > j.usage.costKnownCalls,
 				ready: j.candidateCount ?? 0,
 				saved: j.savedCandidateIndexes?.length ?? 0,
 				skipped: j.skippedCandidateIndexes?.length ?? 0,

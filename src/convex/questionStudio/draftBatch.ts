@@ -1,4 +1,5 @@
 import { STAGE_MODELS, type ClaudeModel } from '../aiModels';
+import { authorSection } from './sectionAuthor';
 import { authorBatch } from './author';
 import {
 	evidenceForObjective,
@@ -20,6 +21,7 @@ export async function draftBatch(
 		reserved: string[];
 		examples?: ExemplarSource;
 		model?: ClaudeModel;
+		sectionAuthor?: boolean;
 	},
 	call: QualityCaller
 ) {
@@ -81,6 +83,7 @@ export async function draftBatch(
 		input.avoid.map((stem) => ({ stem })),
 		reserved
 	);
+	if (input.sectionAuthor) return authorSection(slots, call, avoid);
 	return authorBatch(slots, call, avoid, {
 		writer: input.model,
 		reviewer: slots[0]?.questionType === 'criticalThinking' ? STAGE_MODELS.review : undefined,

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { wordingConcern } from '../../../convex/questionStudio/checks';
+	import QuestionStudioPassage from './QuestionStudioPassage.svelte';
 	import QuestionStudioRelated from './QuestionStudioRelated.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -26,6 +27,7 @@
 	let evidenceError = $state('');
 
 	const citations = $derived(candidate.sourceCitations ?? []);
+	const evidence = $derived(citations.find((c) => c.anchor && c.quote?.includes(c.anchor)));
 	const checks = $derived(
 		candidate.metadata.curatorEditedAt
 			? 'You edited this question after screening. Check the new wording and answer against the cited text.'
@@ -46,8 +48,8 @@
 								? 'A second model chose the same answer.'
 								: 'The editor could not confirm a unique answer.'),
 						{
-							low: 'No close match flagged.',
-							medium: 'May overlap with an existing question.',
+							low: '',
+							medium: 'Possible overlap. Compare related questions below.',
 							high: 'Likely repeats an existing question.'
 						}[candidate.duplicateRisk],
 						review?.revisedStem && !review.editorialNote && 'The reviewer rewrote the wording.'
@@ -56,12 +58,7 @@
 						.join(' ')
 	);
 	const intent = $derived(
-		[
-			`Planned as a ${questionTypeLabel(candidate.questionType).toLowerCase()} question on ${candidate.topicTitle}.`,
-			objective
-		]
-			.filter(Boolean)
-			.join(' ')
+		objective || `${questionTypeLabel(candidate.questionType)} · ${candidate.topicTitle}`
 	);
 
 	async function openEvidence(citationId: string, pageNumber: number) {
@@ -101,6 +98,12 @@
 	<h3 class="mb-2 text-sm font-semibold">Why this question</h3>
 	<div class="space-y-2 text-sm leading-relaxed text-foreground/70">
 		<p>{intent}</p>
+		{#if evidence?.anchor}
+			<blockquote class="border-l-2 border-primary/40 pl-3 text-foreground">
+				<span class="mr-1 text-xs font-medium text-primary-ink">Page {evidence.pageNumber}</span>
+				{evidence.anchor}
+			</blockquote>
+		{/if}
 		{#if checks}<p>{checks}</p>{/if}
 		<div class="flex flex-wrap items-center gap-1.5">
 			{#if citations.length}
@@ -132,18 +135,14 @@
 				<summary class="cursor-pointer text-xs font-medium text-primary-ink"
 					>Read cited passages</summary
 				>
-				{#each citations as citation, i (citation.citationId + i)}
-					{#if citation.quote}{@const start = citation.anchor
-							? citation.quote.indexOf(citation.anchor)
-							: -1}
-						<p class="mt-3 text-xs font-medium">Page {citation.pageNumber}</p>
-						<blockquote
-							class="mt-1 whitespace-pre-wrap break-words border-l-2 border-primary/40 pl-3"
-						>
-							{#if citation.anchor && start >= 0}{citation.quote.slice(0, start)}<mark
-									class="bg-warning/20 text-foreground">{citation.anchor}</mark
-								>{citation.quote.slice(start + citation.anchor.length)}{:else}{citation.quote}{/if}
-						</blockquote>{/if}
+				{#each citations as citation, i (candidate.topicId + ':' + citation.citationId + ':' + i)}
+					{#if citation.quote}
+						<QuestionStudioPassage
+							page={citation.pageNumber}
+							quote={citation.quote}
+							anchor={citation.anchor}
+						/>
+					{/if}
 				{/each}
 			</details>
 		{/if}

@@ -5,7 +5,13 @@ import { requireClassAccess } from '../access';
 import { duplicateScorer, stemSimilarity, answerText } from './duplicates';
 import { cleanPlainText } from './text';
 import type { ExistingQuestionSummary, CandidateQuestion } from './shared';
-import { candidateRows, moduleInventory, selectionRisks } from './inventory';
+import {
+	candidateRows,
+	moduleInventory,
+	selectionRisks,
+	launchWarning,
+	openCreatorJobs
+} from './inventory';
 import { MAX_QUESTIONS_PER_MODULE, MAX_GENERATED_QUESTIONS } from './shared';
 
 export const getCoverage = authCuratorQuery({
@@ -16,6 +22,7 @@ export const getCoverage = authCuratorQuery({
 		courseCount: v.number(),
 		relatedLimited: v.boolean(),
 		room: v.number(),
+		launchWarning: v.optional(v.string()),
 		pending: v.number(),
 		assigned: v.number(),
 		pages: v.array(
@@ -29,6 +36,10 @@ export const getCoverage = authCuratorQuery({
 		const document = await ctx.db.get(args.documentId);
 		if (!document || document.deletedAt || document.cohortId !== course.cohortId)
 			throw Error('Choose a document from this cohort.');
+		const [inventory, open] = await Promise.all([
+			moduleInventory(ctx, args, true),
+			openCreatorJobs(ctx, ctx.user)
+		]);
 		const {
 			moduleCount,
 			relatedCount,
@@ -38,7 +49,7 @@ export const getCoverage = authCuratorQuery({
 			pendingCandidates,
 			reservedObjectives,
 			assignedPages
-		} = await moduleInventory(ctx, args, true);
+		} = inventory;
 		const pages = new Map<
 			number,
 			{ page: number; saved: number; pending: number; active: boolean }
@@ -59,6 +70,7 @@ export const getCoverage = authCuratorQuery({
 			relatedCount,
 			relatedLimited,
 			courseCount: courseQuestions.length,
+			launchWarning: launchWarning(open.length, inventory.openCount),
 			room: Math.max(0, MAX_QUESTIONS_PER_MODULE - (module.questionCount ?? moduleCount)),
 			pending: pendingCandidates.length,
 			assigned: reservedObjectives.length,

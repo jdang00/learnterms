@@ -74,7 +74,7 @@ export async function progressView(
 		moduleTitle: module?.title,
 		...(job.production
 			? {
-					production: { ...job.production, reserve: [] },
+					production: { ...job.production, reserve: [], readingWeights: undefined },
 					workerBatchCount: job.plan?.workerBatches.length,
 					plan: job.plan && { ...job.plan, topicAllocations: [], workerBatches: [] }
 				}

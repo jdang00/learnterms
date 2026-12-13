@@ -14,6 +14,8 @@
 		isIncluded: boolean;
 		isSaved?: boolean;
 		isSkipped?: boolean;
+		requiresReview?: boolean;
+		running?: boolean;
 		review?: CandidateReview;
 		onSelect: () => void;
 		onToggleInclude: () => void;
@@ -25,15 +27,23 @@
 		isIncluded,
 		isSaved = false,
 		isSkipped = false,
+		requiresReview = false,
+		running = false,
 		review,
 		onSelect,
 		onToggleInclude
 	}: Props = $props();
 
-	const concern = $derived(candidateConcern(candidate, review));
+	const concern = $derived(
+		candidateConcern(candidate, review) ||
+			(requiresReview ? 'Review the cited passages and check for overlap before publishing.' : '')
+	);
 	const pages = $derived(candidate.sourceCitations?.map((citation) => citation.pageNumber) ?? []);
 	const pageLabel = $derived(
-		pages.length ? `p. ${[...new Set(pages)].slice(0, 2).join(', ')}` : ''
+		pages.length
+			? (new Set(pages).size > 1 ? 'pp. ' : 'p. ') +
+					[...new Set(pages)].sort((a, b) => a - b).join(', ')
+			: ''
 	);
 	const verdictShort = $derived(
 		candidate.metadata.curatorEditedAt
@@ -41,7 +51,9 @@
 			: concern
 				? 'flagged'
 				: review?.verdict === 'accept'
-					? 'checked'
+					? running
+						? 'draft'
+						: 'checked'
 					: review?.verdict === 'revise'
 						? 'revised'
 						: 'cut'
@@ -106,7 +118,7 @@
 				{#if pageLabel}
 					<span class="font-mono text-foreground/35">{pageLabel}</span>
 				{/if}
-				{#if review}
+				{#if review && (!concern || isSaved)}
 					<Tip label={verdictTitle}
 						><span class="uppercase tracking-wide text-foreground/55">
 							{verdictShort}

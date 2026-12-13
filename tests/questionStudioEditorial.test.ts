@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import type { Id } from '../src/convex/_generated/dataModel';
-import { reviewFlags, wordingConcern } from '../src/convex/questionStudio/checks';
+import {
+	itemWritingIssues,
+	reviewFlags,
+	wordingConcern
+} from '../src/convex/questionStudio/checks';
 import { STAGE_MODELS } from '../src/convex/aiModels';
 import {
 	inspectDrafts,
@@ -344,4 +348,118 @@ test('restating the subject or relying on a missing mention is different from a 
 	).toBe('wording');
 	expect(wordingConcern(control)).toBeUndefined();
 	expect(reviewFlags([repeated, control, absent])).toEqual([0, 2]);
+});
+
+test('the v38 editor must name a finding and confirm exactly one defensible option', async () => {
+	const row = {
+		id: item.topicId,
+		decisiveFact: 'Power equals the reciprocal of focal length.',
+		answers: [answer],
+		issue: 'none',
+		reason: '',
+		replacement: ''
+	};
+	const inspect = async (checks: unknown[]) =>
+		(
+			await inspectDrafts(
+				[item],
+				async (request) => {
+					expect(request.stage).toBe('review');
+					const [sent] = JSON.parse(request.prompt);
+					expect(sent.options).toEqual(solverChoices(item));
+					expect(sent.key).toBeUndefined();
+					expect(sent.correctAnswers).toBeUndefined();
+					return response({ checks });
+				},
+				true
+			)
+		)[0];
+	expect((await inspect([row])).issue).toBe('none');
+	expect((await inspect([row, row])).issue).toBe('incomplete');
+	expect((await inspect([{ ...row, decisiveFact: ' ' }])).issue).toBe('incomplete');
+	const wrong = solverChoices(item).find((o) => o.id !== answer)!.id;
+	for (const answers of [[], [wrong], [answer, wrong]]) {
+		expect((await inspect([{ ...row, answers }])).issue).toBe('answer');
+	}
+	const reason = 'Two of the options describe the same measurement.';
+	expect(await inspect([{ ...row, issue: 'answer', reason, replacement }])).toEqual({
+		id: item.topicId,
+		issue: 'answer',
+		note: reason
+	});
+	expect(await inspect([{ ...row, issue: 'teaching', reason: audit.why, replacement }])).toEqual(
+		proposal
+	);
+	expect((await inspect([{ ...row, issue: 'reject', replacement }])).replacement).toBe('');
+});
+
+test('majority-word shortcuts fail before drafting and are flagged after editing', () => {
+	const options = [
+		'Rapid, painless loss in both eyes',
+		'Rapid, painless loss in one eye',
+		'Rapid, painful loss in one eye',
+		'Gradual, painless loss in one eye'
+	];
+	const q = { ...item, options, correctAnswers: [options[1]] };
+	expect(itemWritingIssues({ ...q, answerIndex: 1 }).join(' ')).toContain('most frequent');
+	expect(wordingConcern(q)?.issue).toBe('choices');
+	expect(reviewFlags([q])).toEqual([0]);
+	expect(wordingConcern({ ...q, correctAnswers: [options[3]] })).toBeUndefined();
+	const ordinary = ['Red and white', 'Red and blue', 'Black and white', 'Black and blue'];
+	expect(
+		wordingConcern({ ...q, options: ordinary, correctAnswers: [ordinary[0]] })
+	).toBeUndefined();
+});
+
+test('a calculation still needs evidence for a named finding inferred from a code', () => {
+	const trial = (stem: string, quote: string) => ({
+		...item,
+		stem,
+		sourceCitations: [{ ...item.sourceCitations![0], quote }]
+	});
+	const coded = 'Near phoria | 10 BI. Range to blur | 16 BO.';
+	const question = 'Which reserve is used for this exophoria?';
+	expect(wordingConcern(trial(question, coded))?.note).toContain('exophoria');
+	expect(wordingConcern(trial(question, coded + ' Compare exophthalmos.'))?.issue).toBe(
+		'unsupported'
+	);
+	expect(
+		wordingConcern(trial(question, coded + ' For an exo, use the stated range.'))
+	).toBeUndefined();
+	expect(wordingConcern(trial(question, coded + ' Exophoria at near.'))).toBeUndefined();
+	expect(
+		wordingConcern(trial('For a near phoria of 10 BI, which range is used?', coded))
+	).toBeUndefined();
+	expect(
+		wordingConcern(trial('Which value describes the esotropia?', coded + ' Esophoria at near.'))
+			?.issue
+	).toBe('unsupported');
+});
+
+test('numeric options need a unit and illustrative measurements need context', () => {
+	const q = {
+		...item,
+		stem: 'What prism value follows from the calculation?',
+		options: ['−1.00', '0', '+1.00', '2.50'],
+		correctAnswers: ['+1.00']
+	};
+	expect(wordingConcern(q)?.note).toContain('unit');
+	for (const unit of ['Δ', 'prism diopters']) {
+		expect(
+			wordingConcern({ ...q, stem: 'What prism value in ' + unit + ' is required?' })
+		).toBeUndefined();
+	}
+	expect(wordingConcern({ ...q, stem: 'How many readings were taken?' })).toBeUndefined();
+	const formula = {
+		...item,
+		stem: 'Which variable is used in the formula?',
+		options: ['Power', 'Angle', 'Area', 'Height'],
+		correctAnswers: ['Power'],
+		rationale: 'The original calculation uses the power of 8 to find a value of 12.'
+	};
+	expect(wordingConcern(formula)?.note).toContain('introduces numbers');
+	expect(
+		wordingConcern({ ...formula, rationale: 'For example, ' + formula.rationale })
+	).toBeUndefined();
+	expect(wordingConcern({ ...formula, stem: formula.stem + ' The power is 8.' })).toBeUndefined();
 });

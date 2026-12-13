@@ -1,4 +1,5 @@
-import type { CandidateQuestion } from './shared';
+import { HARNESS_VERSION } from './version';
+import type { CandidateQuestion, GenerationJobSnapshot } from './shared';
 import { HTML_TAG } from './text';
 /** Deterministic item-writing checks. Failures go back to the model through the repair or
  * replacement loop, so they cost a retry rather than a curator's time. */
@@ -30,6 +31,39 @@ export function isFeatureGrid(options: string[]) {
 			new Set(parts.map(([, second]) => second)).size <= 2
 		);
 	});
+}
+
+const frequencyNote =
+	'Each wrong answer changes one different feature. The key can be guessed by choosing the most frequent terms. Rewrite the options.';
+
+/** Three variants each change a different part of the key, so every word of
+ * the answer can be reconstructed by majority vote without reading the stem. */
+function frequencyCue(options: string[], index: number) {
+	if (options.length !== 4 || !options[index]) return false;
+	const terms = options.map(
+		(option) =>
+			new Set(
+				plain(option)
+					.toLowerCase()
+					.match(/[\p{L}\p{N}]+/gu)
+			)
+	);
+	const key = terms[index];
+	if (key.size < 3) return false;
+	const changed = new Set<number>();
+	for (const word of key) {
+		const missing = terms.flatMap((set, i) => (set.has(word) ? [] : [i]));
+		if (missing.length > 1) return false;
+		if (missing.length) changed.add(missing[0]);
+	}
+	return (
+		changed.size === 3 &&
+		terms.every(
+			(set, i) =>
+				i === index ||
+				[...set].some((word) => terms.every((other, j) => j === i || !other.has(word)))
+		)
+	);
 }
 
 const PERSON =
@@ -146,6 +180,7 @@ export function itemWritingIssues(item: Item): string[] {
 	if (isolatedKey(item.options, item.answerIndex)) issues.push(ISOLATED_KEY_NOTE);
 	if (nestedChoices(item.options))
 		issues.push('Options must not include a broader choice alongside an overlapping subset.');
+	if (frequencyCue(item.options, item.answerIndex)) issues.push(frequencyNote);
 	if (isFeatureGrid(item.options))
 		issues.push(
 			'Options cross two features or use both/neither variants, so the key can be found by elimination. Write four distinct alternatives from one category.'
@@ -208,6 +243,47 @@ export function indirectExplanation(rationale: string) {
 		} as const;
 }
 
+// A worked example can establish the arithmetic without defining the
+// direction of the deviation. Ask for that evidence without inferring a key.
+function unexplainedDirection(text: string, citations: CandidateQuestion['sourceCitations']) {
+	const labels = text.matchAll(/\b(exo|eso|hyper|hypo)[ -]?(phoria|tropia)s?\b/gi);
+	for (const [, direction, kind] of labels) {
+		const source = citations?.map((s) => s.quote).join(' ') ?? '';
+		if (!/\b(?:BI|BO|BU|BD)\b/i.test(source)) return;
+		if (!new RegExp('\\b' + direction + '(?:[ -]?' + kind + ')?s?\\b', 'i').test(source))
+			return (direction + kind).toLowerCase();
+	}
+}
+
+function quantitativeWording(c: CandidateQuestion) {
+	const stem = plain(c.stem);
+	if (
+		/\b(?:prism|lens power|focal length|intraocular pressure|thickness|diameter|wavelength)\b/i.test(
+			stem
+		) &&
+		c.options.length &&
+		c.options.every((o) => /^[+−-]?(?:\d*\.)?\d+$/.test(plain(o))) &&
+		!/(?:[Δ∆△]|\b(?:diopt(?:er|re)s?|D|PD|mm\s?Hg|[µμmcn]?m|(?:micro|milli|centi|nano)?met(?:er|re)s?)\b)/i.test(
+			stem
+		)
+	)
+		return {
+			issue: 'wording',
+			note: 'The answers are bare numbers. Check that the question specifies the measurement unit.'
+		} as const;
+	const rationale = plain(c.rationale);
+	if (
+		/\b(?:calculation|criterion|formula|equation)\b/i.test(stem) &&
+		!/\d/.test([stem, ...c.options.map(plain)].join(' ')) &&
+		new Set(rationale.match(/\b\d+(?:\.\d+)?\b/g)).size >= 2 &&
+		!/\b(?:example|suppose|imagine|assuming|if|consider|illustrat\w+)\b/i.test(rationale)
+	)
+		return {
+			issue: 'wording',
+			note: 'The explanation introduces numbers. Check whether they are constants or measurements from a case the learner cannot see.'
+		} as const;
+}
+
 /** An advisory for the editor. A cue alone cannot prove that a claim is false. */
 export function wordingConcern(c: CandidateQuestion) {
 	const anchors = c.sourceCitations?.map((s) => s.anchor ?? '').filter(Boolean) ?? [];
@@ -217,7 +293,17 @@ export function wordingConcern(c: CandidateQuestion) {
 			issue: 'unsupported',
 			note: 'The highlighted text gives a possibility. Check whether the question turns it into a recommendation or requirement.'
 		} as const;
+	const direction = unexplainedDirection(text, c.sourceCitations);
+	if (direction)
+		return {
+			issue: 'unsupported',
+			note: `Check how the measurement notation establishes ${direction}. Cite the relationship or use the original notation.`
+		} as const;
+	const quantitative = quantitativeWording(c);
+	if (quantitative) return quantitative;
 	const key = c.correctAnswers?.[0];
+	if (key && frequencyCue(c.options, c.options.indexOf(key)))
+		return { issue: 'choices', note: frequencyNote } as const;
 	if (key && bundle.test(key) && !c.options.some((o) => o !== key && bundle.test(o)))
 		return {
 			issue: 'choices',
@@ -239,4 +325,18 @@ export function reviewFlags(items: CandidateQuestion[], flagged: number[] = []) 
 			indexes.add(i);
 	});
 	return [...indexes].sort((a, b) => a - b);
+}
+
+/** An interrupted pass has no reliable per-item clear list. The same confirmation
+ * must apply on the server and when publishing from a second browser tab. */
+export function publicationFlags(
+	items: CandidateQuestion[],
+	production: NonNullable<GenerationJobSnapshot['production']>
+) {
+	if (
+		production.harnessVersion === HARNESS_VERSION &&
+		(production.coverageWarning || production.editorial?.checked !== items.length)
+	)
+		return items.map((_, i) => i);
+	return reviewFlags(items, production.editorial?.flaggedIndexes);
 }

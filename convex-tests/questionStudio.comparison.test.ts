@@ -16,13 +16,14 @@ const objective = {
 async function fixture() {
 	const { t, ids, owner } = await setup();
 	const destination = { documentId: ids.documentId, moduleId: ids.moduleId };
-	async function launch() {
+	async function launch(page = 1, documentId = destination.documentId) {
 		const jobId = await owner.mutation(jobs.createGenerationJob, {
-			...destination,
+			moduleId: destination.moduleId,
+			documentId,
 			requestedCount: 1,
 			counts: { learn: 1, clinical: 0, criticalThinking: 0 },
 			sourceMode: 'pages',
-			selectedPageNumbers: [1],
+			selectedPageNumbers: [page],
 			sourceIndexedAt: 1
 		});
 		await t.run((ctx) =>
@@ -30,6 +31,7 @@ async function fixture() {
 				status: 'running',
 				production: {
 					workflowId: 'test',
+					harnessVersion: HARNESS_VERSION,
 					round: 0,
 					attempted: 0,
 					withheld: 0,
@@ -67,6 +69,32 @@ test('competing planners see a single reservation before the first writer starts
 	expect(await reserve(other)).toBeNull();
 	await t.mutation(production.nextWave, { jobId: other });
 	expect((await read()).assigned).toBe(1);
+});
+
+test('only concurrent work on intersecting pages needs a second planner', async () => {
+	const { t, launch, ids } = await fixture();
+	const otherSource = await t.run((ctx) =>
+		ctx.db.insert('contentLib', {
+			title: 'Other source',
+			updatedAt: 1,
+			cohortId: ids.cohortId,
+			metadata: { indexedAt: 1 }
+		})
+	);
+	const first = await launch();
+	const reading = { ...objective, section: true };
+	const reserve = (jobId: Id<'questionStudioJobs'>, page: number) =>
+		t.mutation(production.reserveIdeas, { jobId, objectives: [{ ...reading, pages: [page] }] });
+	expect((await reserve(first, 1))?.busy).toBe(false);
+	for (const [id, p] of [
+		[await launch(2), 2],
+		[await launch(1, otherSource), 1]
+	] as const) {
+		const reservation = await reserve(id, p);
+		expect(reservation?.busy).toBe(false);
+		expect(reservation?.avoid).toContain(reading.objective);
+	}
+	expect((await reserve(await launch(1), 1))?.busy).toBe(true);
 });
 
 test('comparisons follow open drafts, use stored answer text and exclude skipped rows and the reference draft', async () => {

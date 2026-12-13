@@ -16,6 +16,8 @@ beforeEach(() => {
 test.each([
 	['', 'new', false],
 	['?run=older', 'older', false],
+	['?setup=1', null, false],
+	['?setup=1&run=older', 'older', false],
 	['?run=closed-or-foreign', null, true]
 ])(
 	'only resume a run in the current curator queue at %s',

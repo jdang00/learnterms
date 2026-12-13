@@ -6,7 +6,38 @@ import type { CandidateQuestion, QuestionType } from './questionStudioTypes';
 
 export type AgentJob = NonNullable<
 	FunctionReturnType<typeof api.questionStudio.jobs.getGenerationJob>
->;
+> & { overlapCheck?: 'checking' | 'complete' | 'limited' | 'unavailable' };
+
+export type SelectionCheck = FunctionReturnType<typeof api.questionStudio.preflight.checkSelection>;
+
+export function openDraftIndexes(job: AgentJob) {
+	const done = new Set([
+		...(job.savedCandidateIndexes ?? []),
+		...(job.skippedCandidateIndexes ?? [])
+	]);
+	return job.candidates.flatMap((_, i) => (done.has(i) ? [] : [i]));
+}
+
+/** Preserve warnings from generation. Reopening a batch can reveal work
+ * another curator started later. The publication transaction checks again. */
+export function withCurrentOverlaps(
+	job: AgentJob,
+	result: SelectionCheck | null | undefined
+): AgentJob {
+	if (!result) return { ...job, overlapCheck: result === null ? 'unavailable' : 'checking' };
+	const high = new Set(result.high),
+		medium = new Set(result.medium);
+	return {
+		...job,
+		overlapCheck: result.limited ? 'limited' : 'complete',
+		candidates: job.candidates.map((candidate, i) => {
+			if (high.has(i)) return { ...candidate, duplicateRisk: 'high' as const };
+			if (medium.has(i) && candidate.duplicateRisk === 'low')
+				return { ...candidate, duplicateRisk: 'medium' as const };
+			return candidate;
+		})
+	};
+}
 export type CandidateReview = FunctionReturnType<
 	typeof api.questionStudio.jobs.getGenerationJobReviews
 >[number];
@@ -410,6 +441,14 @@ export function formatDuration(ms: number): string {
 export function formatTokens(tokens: number): string {
 	if (tokens < 1000) return String(tokens);
 	return `${(tokens / 1000).toFixed(tokens < 10_000 ? 1 : 0)}k`;
+}
+
+export function unitPrice(usd: number): string {
+	return usd >= 1 || usd === 0
+		? formatUsd(usd)
+		: usd < 0.0005
+			? '<0.1¢'
+			: (usd * 100).toFixed(1) + '¢';
 }
 
 export function formatUsd(amount: number): string {

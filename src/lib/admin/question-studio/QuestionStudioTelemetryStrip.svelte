@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { StatItem } from './adminStatStrip';
-	import { formatDuration, formatTokens, formatUsd } from './questionStudioRun';
+	import { formatDuration, formatTokens, formatUsd, unitPrice } from './questionStudioRun';
 	import type { RunTelemetry } from './questionStudioRun';
 
 	const stageNames: Record<string, string> = {
@@ -32,7 +32,7 @@
 				value: String(telemetry.saved),
 				note:
 					telemetry.costPerSaved !== undefined
-						? `${formatUsd(telemetry.costPerSaved)} per save`
+						? `${unitPrice(telemetry.costPerSaved)} per save`
 						: undefined
 			},
 			{
@@ -69,7 +69,7 @@
 					: '—',
 				note:
 					telemetry.costPerDraft !== undefined
-						? `${formatUsd(telemetry.costPerDraft)} per draft`
+						? `${unitPrice(telemetry.costPerDraft)} per draft`
 						: telemetry.calls && !telemetry.costComplete
 							? 'Partial cost'
 							: undefined

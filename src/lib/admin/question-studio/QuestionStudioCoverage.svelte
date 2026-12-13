@@ -110,6 +110,9 @@
 		{/if}
 	</div>
 </details>
+{#if inventory.launchWarning}
+	<p class="mt-2 text-sm text-warning-ink">{inventory.launchWarning}</p>
+{/if}
 {#if inventory.room < requested}
 	<p class="mt-2 text-xs text-warning-ink">
 		This module has room for {inventory.room} more. Reduce the mix or choose another module.

@@ -89,6 +89,8 @@ async function fixture() {
 				candidateCount: 1,
 				production: {
 					workflowId: 'test',
+					harnessVersion: HARNESS_VERSION,
+					editorial: running ? undefined : { checked: 1, flaggedIndexes: [], suggestions: 0 },
 					round: 1,
 					attempted: 1,
 					withheld: 0,

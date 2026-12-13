@@ -1,5 +1,12 @@
+import { HARNESS_VERSION } from './version';
+
 export const MAX_GENERATED_QUESTIONS = 60;
-export const runBudget = (count: number) => Math.round((0.45 + count * 0.16) * 100) / 100;
+export const runBudget = (count: number) => Math.round((0.29 + count * 0.043) * 100) / 100;
+export const runQuote = (count: number) => ({
+	version: HARNESS_VERSION,
+	budgetUsd: runBudget(count)
+});
+
 /** Shared product definitions. Safe to import from the curator UI. */
 export const questionTypes = ['learn', 'clinical', 'criticalThinking'] as const;
 export type QuestionType = (typeof questionTypes)[number];
