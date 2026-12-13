@@ -5,12 +5,12 @@ import { api } from '../../../convex/_generated/api';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const userId = requireConvexSession(locals);
-	const [convexUser, semesters, currentGenerationJob] = await Promise.all([
+	const [convexUser, semesters, openRuns] = await Promise.all([
 		convexLoad(api.users.getUserById, { id: userId }),
 		convexLoad(api.semester.getAllSemesters, {}),
-		convexLoad(api.questionStudio.jobs.getCurrentGenerationJob, {})
+		convexLoad(api.questionStudio.jobs.listOpenRuns, {})
 	]);
 	const cohortId = convexUser.data?.cohortId;
 	const classes = await convexLoad(api.class.getUserClasses, cohortId ? { id: cohortId } : 'skip');
-	return { convexUser, semesters, currentGenerationJob, classes };
+	return { convexUser, semesters, openRuns, classes };
 };

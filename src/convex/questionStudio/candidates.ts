@@ -2,7 +2,7 @@ import type { Id } from '../_generated/dataModel';
 import { assertStandaloneRationale, hasSourceFraming, shuffleCorrectAnswer } from './presentation';
 import { questionTypeLabel } from './questionTypes';
 import type { CandidateQuestion, CandidateReview } from './shared';
-import { cleanPlainText, normalizeText } from './text';
+import { cleanPlainText } from './text';
 
 export function candidateHasProvenanceLanguage(candidate: CandidateQuestion) {
 	return [
@@ -26,15 +26,27 @@ export function mechanicalCandidateGate(candidate: CandidateQuestion): {
 		answerQuality = 'ambiguous';
 		reasons.push('Student-facing text includes source/provenance language.');
 	}
-	if (!candidate.sourceCitations?.length || candidate.sourcePageNumbers.length === 0) {
+	if (
+		!candidate.sourceCitations?.length ||
+		candidate.sourcePageNumbers.length === 0 ||
+		candidate.sourcePageNumbers.some(
+			(n) =>
+				!Number.isSafeInteger(n) ||
+				n < 1 ||
+				!candidate.sourceCitations?.some((c) => c.pageNumber === n)
+		) ||
+		candidate.sourceCitations.some(
+			(c) => !c.quote?.trim() || !candidate.sourcePageNumbers.includes(c.pageNumber)
+		)
+	) {
 		sourceSupport = 'weak';
 		reasons.push('Missing page-level source citations.');
 	}
 	if (
 		candidate.correctAnswers.length !== 1 ||
-		!candidate.options.some(
-			(option) => normalizeText(option) === normalizeText(candidate.correctAnswers[0] ?? '')
-		)
+		candidate.options.length !== 4 ||
+		new Set(candidate.options.map((s) => s.normalize('NFKC').toLowerCase().trim())).size !== 4 ||
+		!candidate.options.includes(candidate.correctAnswers[0])
 	) {
 		answerQuality = 'ambiguous';
 		reasons.push('Correct answer does not match exactly one option.');
@@ -60,8 +72,7 @@ export function candidateToQuestionInsert(
 	assertStandaloneRationale(candidate.rationale);
 	const used = new Set<string>();
 	let options = candidate.options.map((text) => ({ id: generateOptionId(used), text }));
-	const correctText = normalizeText(candidate.correctAnswers[0] ?? '');
-	const correctOption = options.find((option) => normalizeText(option.text) === correctText);
+	const correctOption = options.find((option) => option.text === candidate.correctAnswers[0]);
 	if (!correctOption) throw new Error('Correct answer must match one option');
 	options = shuffleCorrectAnswer(options, options.indexOf(correctOption), previousPositions);
 
@@ -102,6 +113,7 @@ export function candidateToQuestionInsert(
 				curatorEditedAt: candidate.metadata.curatorEditedAt,
 				curatorRevision: candidate.metadata.curatorRevision,
 				focus: 'question_studio',
+				objective: candidate.objective,
 				customPromptUsed: false,
 				sourceDocumentId: candidate.metadata.sourceDocumentId,
 				sourcePageNumbers: candidate.sourcePageNumbers,

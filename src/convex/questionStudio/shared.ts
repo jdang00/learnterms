@@ -1,3 +1,10 @@
+import {
+	questionStudioCandidate,
+	questionStudioCandidateReview,
+	questionStudioGenerationPlan,
+	questionStudioReasoningOrder,
+	questionStudioQuestionType
+} from './validators';
 import { createAnthropic, type AnthropicLanguageModelOptions } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { v } from 'convex/values';
@@ -28,7 +35,7 @@ export const QUESTION_STUDIO_MAPPING_PROVIDER_OPTIONS = anthropicProviderOptions
 	'low'
 );
 export const questionStudioModelValidator = v.string();
-export const MAX_GENERATED_QUESTIONS = 30;
+export { MAX_GENERATED_QUESTIONS } from './questionTypes';
 export const MAX_QUESTIONS_PER_MODULE = 150;
 export const MAX_SOURCE_CHARS = 80_000;
 export const MAX_WORKER_RAG_CHARS = 5_000;
@@ -51,6 +58,7 @@ export type SourceCitation = {
 	noteFile: string;
 	chunkTitle: string;
 	quote?: string;
+	anchor?: string;
 	chunkIndex: number;
 };
 
@@ -66,7 +74,9 @@ export type TopicMapItem = {
 };
 
 export type CandidateQuestion = {
+	priority?: 'core' | 'supporting';
 	type: 'multiple_choice';
+	objective?: string;
 	stem: string;
 	options: string[];
 	correctAnswers: string[];
@@ -123,6 +133,8 @@ export type GenerationPlan = {
 		reasoningOrder?: ReasoningOrder;
 		sourcePages: number[];
 		notes: string;
+		rewriteAdvice?: string;
+		section?: boolean;
 	}>;
 	coverageNotes: string[];
 	riskNotes: string[];
@@ -151,6 +163,7 @@ export type CandidateReview = {
 	answerQuality: 'clear' | 'ambiguous';
 	revisedStem?: string;
 	revisedRationale?: string;
+	editorialNote?: string;
 };
 
 export type JobEvent = {
@@ -163,10 +176,12 @@ export type GenerationJobSnapshot = Doc<'questionStudioJobs'> & {
 	moduleTitle?: string;
 	moduleClassId?: Id<'class'>;
 	workerNotes?: string[];
+	workerBatchCount?: number;
 	candidates: CandidateQuestion[];
 };
 
 export type ExistingQuestionSummary = {
+	objective?: string;
 	_id: Id<'question'>;
 	stem: string;
 	options: string[];
@@ -188,6 +203,8 @@ export type GenerationContext = {
 	module: Doc<'module'>;
 	classDoc: Doc<'class'>;
 	existingQuestions: ExistingQuestionSummary[];
+	pendingCandidates?: CandidateQuestion[];
+	reservedObjectives?: string[];
 };
 
 export type DocumentMappingContext = {
@@ -252,55 +269,9 @@ export function assertOpenRouterKey() {
 	}
 }
 
-export const reasoningOrderValidator = v.union(
-	v.literal('first'),
-	v.literal('second'),
-	v.literal('third')
-);
-
-export const questionTypeValidator = v.union(
-	v.literal('learn'),
-	v.literal('clinical'),
-	v.literal('criticalThinking')
-);
-
-export const candidateValidator = v.object({
-	type: v.literal('multiple_choice'),
-	stem: v.string(),
-	options: v.array(v.string()),
-	correctAnswers: v.array(v.string()),
-	rationale: v.string(),
-	questionType: v.optional(questionTypeValidator),
-	reasoningOrder: v.optional(reasoningOrderValidator),
-	topicId: v.string(),
-	topicTitle: v.string(),
-	sourcePageNumbers: v.array(v.number()),
-	sourceCitations: v.optional(
-		v.array(
-			v.object({
-				citationId: v.string(),
-				pageNumber: v.number(),
-				noteFile: v.string(),
-				chunkTitle: v.string(),
-				quote: v.optional(v.string()),
-				chunkIndex: v.number()
-			})
-		)
-	),
-	duplicateRisk: v.union(v.literal('low'), v.literal('medium'), v.literal('high')),
-	similarQuestionIds: v.array(v.id('question')),
-	cognitiveTemplate: v.optional(v.string()),
-	metadata: v.object({
-		model: v.string(),
-		agentThreadId: v.optional(v.string()),
-		jobId: v.optional(v.id('questionStudioJobs')),
-		harnessVersion: v.optional(v.string()),
-		reviewMode: v.optional(v.union(v.literal('local'), v.literal('independent'))),
-		curatorEditedAt: v.optional(v.number()),
-		curatorRevision: v.optional(v.number()),
-		sourceDocumentId: v.id('contentLib')
-	})
-});
+export const reasoningOrderValidator = questionStudioReasoningOrder;
+export const questionTypeValidator = questionStudioQuestionType;
+export const candidateValidator = questionStudioCandidate;
 
 export const blueprintValidator = v.object({
 	slotId: v.string(),
@@ -324,46 +295,9 @@ export const loopProgressValidator = v.object({
 	dedupedCount: v.optional(v.number())
 });
 
-export const generationPlanValidator = v.object({
-	workerBatches: v.array(
-		v.object({
-			taskId: v.string(),
-			label: v.string(),
-			plannedCount: v.number(),
-			questionType: v.optional(questionTypeValidator),
-			reasoningOrder: v.optional(reasoningOrderValidator),
-			topicCount: v.number(),
-			topicTitles: v.array(v.string()),
-			sourcePages: v.array(v.number()),
-			cognitiveTemplate: v.optional(v.string()),
-			targetObjective: v.optional(v.string())
-		})
-	),
-	topicAllocations: v.array(
-		v.object({
-			taskId: v.string(),
-			topicId: v.string(),
-			topicTitle: v.string(),
-			plannedCount: v.number(),
-			questionType: v.optional(questionTypeValidator),
-			reasoningOrder: v.optional(reasoningOrderValidator),
-			sourcePages: v.array(v.number()),
-			notes: v.string()
-		})
-	),
-	coverageNotes: v.array(v.string()),
-	riskNotes: v.array(v.string())
-});
+export const generationPlanValidator = questionStudioGenerationPlan;
 
-export const candidateReviewValidator = v.object({
-	candidateIndex: v.number(),
-	verdict: v.union(v.literal('accept'), v.literal('revise'), v.literal('reject')),
-	reasons: v.array(v.string()),
-	sourceSupport: v.union(v.literal('strong'), v.literal('partial'), v.literal('weak')),
-	answerQuality: v.union(v.literal('clear'), v.literal('ambiguous')),
-	revisedStem: v.optional(v.string()),
-	revisedRationale: v.optional(v.string())
-});
+export const candidateReviewValidator = questionStudioCandidateReview;
 
 export const topicInputValidator = v.object({
 	topicId: v.string(),

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { decideAndAdvance, nextUndecided, type SkipDraft } from './questionStudioReview.svelte';
 	import QuestionStudioCandidateInspector from './QuestionStudioCandidateInspector.svelte';
 	import { acceptedReviews, objectiveForCandidate } from './questionStudioRun';
 	import type { AgentJob, CandidateReview } from './questionStudioRun';
@@ -12,11 +13,13 @@
 		reviews?: CandidateReview[];
 		savedIndexes?: Set<number>;
 		canEdit?: boolean;
+		isSaving?: boolean;
 		editing?: boolean;
 		onEditingChange?: (editing: boolean) => void;
 		selectedCandidateIndexes: Set<number>;
 		selectedCandidateIndex?: number | null;
 		onToggleCandidate: (index: number) => void;
+		onSkip?: SkipDraft;
 		onNavigateCandidate: (direction: 'prev' | 'next') => void;
 	}
 
@@ -26,11 +29,13 @@
 		reviews = [],
 		savedIndexes = new Set<number>(),
 		canEdit = false,
+		isSaving = false,
 		editing = false,
 		onEditingChange,
 		selectedCandidateIndexes,
 		selectedCandidateIndex = $bindable<number | null>(null),
 		onToggleCandidate,
+		onSkip,
 		onNavigateCandidate
 	}: Props = $props();
 
@@ -51,12 +56,13 @@
 	}}
 >
 	<Dialog.Content
-		class="max-h-[90vh] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
+		sheet
+		class="max-h-[90dvh] grid-cols-1 gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
 		showCloseButton={false}
 	>
 		<Dialog.Title class="sr-only">Question draft</Dialog.Title>
 		{#if selectedCandidateIndex !== null && candidates[selectedCandidateIndex]}
-			<div class="flex h-[85vh] flex-col">
+			<div class="flex h-[85dvh] min-w-0 flex-col">
 				<QuestionStudioCandidateInspector
 					{canEdit}
 					{onEditingChange}
@@ -66,6 +72,23 @@
 					variant="mobile"
 					isIncluded={selectedCandidateIndexes.has(selectedCandidateIndex)}
 					isSaved={savedIndexes.has(selectedCandidateIndex)}
+					isSkipped={job?.skippedCandidateIndexes?.includes(selectedCandidateIndex)}
+					onSkip={onSkip ? () => onSkip?.(selectedCandidateIndex!) : undefined}
+					busy={isSaving}
+					onAdvance={job &&
+					onSkip &&
+					nextUndecided(job, selectedCandidateIndexes, selectedCandidateIndex) !== null
+						? (decision) =>
+								decideAndAdvance(
+									job!,
+									selectedCandidateIndexes,
+									selectedCandidateIndex!,
+									decision,
+									onToggleCandidate,
+									onSkip!,
+									(i) => (selectedCandidateIndex = i)
+								)
+						: undefined}
 					review={keptReviews[selectedCandidateIndex]}
 					objective={objectiveForCandidate(job, candidates[selectedCandidateIndex])}
 					onToggleInclude={() => onToggleCandidate(selectedCandidateIndex!)}

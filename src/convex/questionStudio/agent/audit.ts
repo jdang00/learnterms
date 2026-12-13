@@ -136,7 +136,8 @@ export async function blindSolve(
 	const solves = blindSolveSchema.parse(response.object).solves;
 	return new Map(
 		entries.map(({ slot, item }) => {
-			const solve = solves.find((s) => s.slotId === slot.slotId);
+			const matches = solves.filter((s) => s.slotId === slot.slotId);
+			const solve = matches.length === 1 ? matches[0] : undefined;
 			const failures: string[] = [];
 			if (!solve) failures.push('The blind solve returned no answer for this item.');
 			else {
@@ -146,6 +147,8 @@ export async function blindSolve(
 							? 'A blind solve from the cited evidence could not establish any answer.'
 							: `A blind solve from the cited evidence chose ${JSON.stringify(item.options[solve.index])}, not the key.`
 					);
+				if (solve.defensibleIndices.length !== 1 || solve.defensibleIndices[0] !== item.answerIndex)
+					failures.push('The blind solver did not confirm one defensible key.');
 				const others = solve.defensibleIndices.filter((i) => i !== item.answerIndex);
 				if (others.length)
 					failures.push(

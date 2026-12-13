@@ -859,3 +859,109 @@ test('layout queries tolerate signed-in users who have not onboarded, but never 
 		Array
 	);
 });
+
+test('only curators can list their own open Studio runs', async () => {
+	const { t, student, curator, admin } = await setup();
+	for (const caller of [t, student])
+		await expect(caller.query(api.questionStudio.jobs.listOpenRuns, {})).rejects.toThrow();
+	for (const caller of [curator, admin])
+		await expect(caller.query(api.questionStudio.jobs.listOpenRuns, {})).resolves.toEqual([]);
+});
+
+test('Studio coverage requires a curator in the same cohort and returns only aggregate counts', async () => {
+	const { t, ids, student, outside, curator, admin } = await setup();
+	const documentId = await t.run((ctx) =>
+		ctx.db.insert('contentLib', {
+			title: 'Coverage',
+			updatedAt: 1,
+			cohortId: ids.cohortId,
+			metadata: { indexedAt: 1 }
+		})
+	);
+	const args = { moduleId: ids.moduleId, documentId };
+	for (const caller of [t, student, outside])
+		await expect(caller.query(api.questionStudio.preflight.getCoverage, args)).rejects.toThrow();
+	for (const caller of [curator, admin]) {
+		const result = await caller.query(api.questionStudio.preflight.getCoverage, args);
+		expect(result.pages).toEqual([]);
+		expect(result).not.toHaveProperty('questions');
+	}
+});
+
+test('only the owner can skip or restore and only staff in the cohort can read Studio drafts', async () => {
+	const { t, ids, student, admin, curator, outside } = await setup();
+	const jobId = await t.run(async (ctx) => {
+		const documentId = await ctx.db.insert('contentLib', {
+			title: 'Test',
+			updatedAt: 1,
+			cohortId: ids.cohortId,
+			metadata: { indexedAt: 1 }
+		});
+		return ctx.db.insert('questionStudioJobs', {
+			documentId,
+			moduleId: ids.moduleId,
+			cohortId: ids.cohortId,
+			createdByUserId: ids.adminId,
+			kind: 'candidate_generation',
+			status: 'ready',
+			statusText: 'Ready',
+			model: 'fixture',
+			requestedCount: 1,
+			createdAt: 1,
+			updatedAt: 1,
+			production: {
+				workflowId: 'test',
+				round: 1,
+				attempted: 1,
+				withheld: 0,
+				budgetUsd: 1,
+				reservedUsd: 0,
+				reserve: [],
+				reasons: []
+			}
+		});
+	});
+	const input = { jobId, candidateIndex: 0, skipped: true, expectedRevision: 0 };
+	for (const caller of [t, student, curator, outside])
+		await expect(caller.mutation(api.questionStudio.saving.setSkipped, input)).rejects.toThrow();
+	await expect(admin.mutation(api.questionStudio.saving.setSkipped, input)).rejects.toThrow(
+		'draft changed'
+	);
+	await t.run(async (ctx) => {
+		const job = await ctx.db.get(jobId);
+		await ctx.db.insert('questionStudioJobCandidates', {
+			cohortId: ids.cohortId,
+			jobId,
+			index: 0,
+			createdAt: 1,
+			candidate: {
+				type: 'multiple_choice',
+				stem: 'Not for students',
+				options: ['a', 'b', 'c', 'd'],
+				correctAnswers: ['a'],
+				rationale: 'evidence',
+				topicId: 'a',
+				topicTitle: 'Private',
+				sourcePageNumbers: [1],
+				duplicateRisk: 'low',
+				similarQuestionIds: [],
+				metadata: { model: 'fixture', sourceDocumentId: job!.documentId }
+			}
+		});
+	});
+	const compare = api.questionStudio.preflight.compareCandidate;
+	for (const caller of [t, student, outside])
+		await expect(caller.query(compare, { jobId, candidateIndex: 0 })).rejects.toThrow();
+	for (const caller of [curator, admin])
+		await expect(caller.query(compare, { jobId, candidateIndex: 0 })).resolves.toBeInstanceOf(
+			Array
+		);
+	for (const caller of [t, student, outside])
+		await expect(
+			caller.query(api.questionStudio.jobs.listReviewDrafts, { jobId })
+		).rejects.toThrow();
+	for (const caller of [admin, curator])
+		await expect(
+			caller.query(api.questionStudio.jobs.listReviewDrafts, { jobId })
+		).resolves.toHaveLength(1);
+});

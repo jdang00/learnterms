@@ -35,16 +35,34 @@ export function isFeatureGrid(options: string[]) {
 }
 
 const PERSON =
-	/\b(?:patients?|\d{1,3}[- ](?:year|month|week)[- ]old|man|woman|child|boy|girl|infant|adult|newborn|student)\b/i;
+	/\b(?:patients?|\d{1,3}[- ](?:year|month|week)[- ]old|man|woman|child|boy|girl|infant|adult|newborn|student|subjects?|wearers?|toddler|adolescent|teenager)\b/i;
 const CLINICAL_DETAIL =
-	/\b(?:presents?|presenting|reports?|complains?|history|exam(?:ination)?|shows?|finds?|found|symptoms?|signs?|findings?|diagnos\w*|acuity|vision|pain|tests?|testing|measured|retinoscopy|fundus|labs?|treat\w*|prescri\w*)\b/i;
+	/\b(?:presents?|presenting|reports?|complains?|history|exam(?:ination)?|shows?|finds?|found|symptoms?|signs?|findings?|diagnos\w*|acuity|vision|pain|tests?|tested|testing|measure(?:d|ments?)|latency|keratometry|pupils?|wearing|lenses|lens|pressure|perimetry|glaucoma|ptosis|eyelids?|saccades?|refraction|ocular|lesions?|diplopia|deficits?|paralysis|asymmetry|weakness|lost|loss|numbness|sensation|retinoscopy|fundus|labs?|treat\w*|prescri\w*)\b/i;
 
 /** Cheap type screens; the type contracts themselves are judged by the writer and the eval. */
-export function typeIssues(stem: string, questionType: 'learn' | 'clinical' | 'criticalThinking') {
+export function typeIssues(
+	stem: string,
+	questionType: 'learn' | 'clinical' | 'criticalThinking',
+	verifiedClue?: string
+) {
 	const text = plain(stem);
-	if (questionType === 'learn' && /\b\d{1,3}[- ]year[- ]old\b/i.test(text))
+	if (
+		questionType === 'learn' &&
+		(/\b\d{1,3}[- ](?:year|month|week)[- ]old\b/i.test(text) ||
+			/^(?:a|an|your|this|the)\s+(?:(?:young|older|adult|elderly|pediatric|male|female)\s+)?(?:patient|man|woman|child|infant|wearer|boy|girl|toddler)\b/i.test(
+				text
+			))
+	)
 		return ['Learn stems test the concept directly, without a patient vignette.'];
-	if (questionType === 'clinical' && !(PERSON.test(text) && CLINICAL_DETAIL.test(text)))
+	// A reviewer can identify an exact clinical observation outside the small vocabulary below.
+	const observed =
+		verifiedClue &&
+		verifiedClue.length >= 3 &&
+		text.toLowerCase().includes(verifiedClue.toLowerCase());
+	if (
+		questionType === 'clinical' &&
+		!(PERSON.test(text) && (observed || CLINICAL_DETAIL.test(text)))
+	)
 		return ['A Clinical stem needs a patient with findings, history or a clinical decision.'];
 	return [];
 }
@@ -78,6 +96,36 @@ export function stemEchoes(item: Item) {
 export const CUE_FEEDBACK =
 	'A test-wise reader picked the key from the options alone, twice. Remove the cue: make every wrong option as specific and plausible as the key, drop qualifiers such as alone or only, and do not let the key be the only option that shares the stem’s salient feature.';
 
+/** Three variants of one diagnosis make a lone unrelated key easy to pick by sight. */
+export function isolatedKey(options: string[], answerIndex: number) {
+	const others = options.filter((_, i) => i !== answerIndex).map((o) => plain(o).toLowerCase());
+	if (others.length !== 3) return false;
+	const key = plain(options[answerIndex] ?? '').toLowerCase();
+	const [first, second] = others[0].split(/\s+/);
+	if (!first || !second || first.length + second.length < 9) return false;
+	const prefix = first + ' ' + second + ' ';
+	return !key.startsWith(prefix) && others.every((o) => o.startsWith(prefix));
+}
+
+/** Catch a broad answer listed alongside its own expressly qualified subset.
+ * Avoid substring tests that would also collapse "normal" and "abnormal". */
+export function nestedChoices(options: string[]) {
+	const values = options.map((s) => plain(s).toLowerCase().replace(/[.,]$/, ''));
+	return values.some(
+		(broad) =>
+			broad.length > 2 &&
+			values.some(
+				(specific) =>
+					specific !== broad &&
+					(specific.startsWith(broad + ' with ') ||
+						specific.endsWith(' but ' + broad) ||
+						specific.endsWith(' but still ' + broad) ||
+						specific.startsWith(broad + ' or ') ||
+						specific.endsWith(' or ' + broad))
+			)
+	);
+}
+
 export function itemWritingIssues(item: Item): string[] {
 	const issues: string[] = [];
 	if ([item.stem, item.rationale, ...item.options].some(hasRubricVocabulary))
@@ -92,6 +140,12 @@ export function itemWritingIssues(item: Item): string[] {
 		issues.push(
 			'The stem asks how items are classified or grouped. Ask about the concept that makes the answer true.'
 		);
+	if (isolatedKey(item.options, item.answerIndex))
+		issues.push(
+			'Three options share a long prefix that singles out the key. Use parallel alternatives.'
+		);
+	if (nestedChoices(item.options))
+		issues.push('Options must not include a broader choice alongside an overlapping subset.');
 	if (isFeatureGrid(item.options))
 		issues.push(
 			'Options cross two features or use both/neither variants, so the key can be found by elimination. Write four distinct alternatives from one category.'
@@ -125,7 +179,7 @@ export function itemWritingIssues(item: Item): string[] {
 	const words = wordCount(item.rationale);
 	if (words < 20 || words > 130)
 		issues.push(
-			`Rationale is ${words} words; state the rule, apply it, and give each wrong option one clause in about 40–90 words.`
+			`Rationale is ${words} words; state the rule, apply it, and explain the closest alternative in about 30–60 words.`
 		);
 	return issues;
 }

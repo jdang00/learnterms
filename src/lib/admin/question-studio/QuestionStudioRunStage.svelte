@@ -1,13 +1,25 @@
 <script lang="ts">
+	import {
+		decideAndAdvance,
+		nextUndecided,
+		unflaggedPicks,
+		type SkipDraft
+	} from './questionStudioReview.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import QuestionStudioYield from './QuestionStudioYield.svelte';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	let publishing = $state(false);
+	let approvedFlags = $state(false);
+	let snapshot = $state('');
 	import Clock3 from '@lucide/svelte/icons/clock-3';
 	import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 	import ChartNoAxesCombined from '@lucide/svelte/icons/chart-no-axes-combined';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Save from '@lucide/svelte/icons/save';
-	import X from '@lucide/svelte/icons/x';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { resolve } from '$app/paths';
 	import { fade } from 'svelte/transition';
-	import ShimmerText from '#lib/components/ShimmerText.svelte';
+
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
 	import QuestionStudioCandidateCard from './QuestionStudioCandidateCard.svelte';
@@ -51,8 +63,10 @@
 		onEditingChange?: (editing: boolean) => void;
 		onSelectCandidate: (index: number) => void;
 		onToggleCandidate: (index: number) => void;
-		onSelectAllCandidates: (selected: boolean) => void;
-		onSaveSelected: () => void;
+		onSelectAllCandidates: (selected: boolean | number[]) => void;
+		onSaveSelected: (status: 'draft' | 'published', confirmedFlags?: number[]) => void;
+		onFill?: () => void;
+		onSkip?: SkipDraft;
 		onStartNewRun: () => void;
 		onNavigateCandidate: (direction: 'prev' | 'next') => void;
 	}
@@ -78,31 +92,65 @@
 		onToggleCandidate,
 		onSelectAllCandidates,
 		onSaveSelected,
+		onFill,
+		onSkip,
 		onStartNewRun,
 		onNavigateCandidate
 	}: Props = $props();
 
+	const earlierReview = $derived(
+		!job?.production && candidates.some((c) => c.metadata.harnessVersion === 'question-types-v36')
+	);
 	const keptReviews = $derived(acceptedReviews(reviews));
-	const selectableCount = $derived(candidates.length - savedIndexes.size);
+	const selectableCount = $derived(
+		candidates.length - savedIndexes.size - (job?.skippedCandidateIndexes?.length ?? 0)
+	);
 	const selectedCount = $derived(
 		[...selectedCandidateIndexes].filter((index) => !savedIndexes.has(index)).length
+	);
+	const flags = $derived(
+		(job?.production?.editorial?.flaggedIndexes ?? []).filter(
+			(i) => !savedIndexes.has(i) && !job?.skippedCandidateIndexes?.includes(i)
+		)
+	);
+	const unflagged = $derived(unflaggedPicks(job, keptReviews));
+	const nextFlag = $derived(flags.find((i) => i > (displayIndex ?? -1)) ?? flags[0]);
+	const selectedFlags = $derived(flags.filter((i) => selectedCandidateIndexes.has(i)));
+	const selection = $derived(
+		JSON.stringify([
+			job?._id,
+			selectedFlags,
+			[...selectedCandidateIndexes].map((i) => [i, candidates[i]?.metadata.curatorRevision ?? 0])
+		])
 	);
 	const cutRows = $derived(rows.filter((row) => row.kind === 'cut'));
 	const running = $derived(job?.status === 'queued' || job?.status === 'running');
 	const coverage = $derived(coverageRows({ job, candidates, reviews }));
 	const topReject = $derived(topRejectReason(reviews));
-	let diagnosticsDialog: HTMLDialogElement;
+
 	let diagnosticsOpen = $state(false);
+	let pendingTopic = $state<string>();
+	function afterDetails(open: boolean) {
+		if (open || pendingTopic === undefined) return;
+		const index = candidates.findIndex((c) => c.topicId === pendingTopic);
+		pendingTopic = undefined;
+		if (index >= 0) onSelectCandidate(index);
+	}
 	let activityExpanded = $state(true);
 	let coverageOpen = $state(true);
 	const activeCandidate = $derived(displayIndex !== null ? candidates[displayIndex] : undefined);
 	// Nothing left to commit — the run is done, so the way forward is a fresh one.
 	const runFinished = $derived(
-		!isSaving && selectableCount === 0 && (isReady || candidates.length === 0)
+		!isSaving && selectableCount === 0 && (isReady || job?.status === 'failed')
 	);
 </script>
 
 <div class="flex h-full min-h-0 flex-col gap-3">
+	{#if earlierReview}<p class="text-xs text-warning-ink">
+			This run predates the independent answer check. Save as drafts and review the evidence before
+			publishing from the question bank.
+		</p>{/if}
+	{#if job}<QuestionStudioYield {job} {onFill} disabled={editing || isSaving} />{/if}
 	<div class="grid min-h-0 flex-1 gap-3 lg:grid-cols-12">
 		<!-- Question list -->
 		<div class="flex min-h-0 flex-col gap-3 lg:col-span-5 xl:col-span-4">
@@ -134,6 +182,37 @@
 					</div>
 				</div>
 
+				{#if isReady && (flags.length || (unflagged.length && unflagged.length < selectableCount))}
+					<div
+						class="flex flex-wrap items-center justify-between gap-1 border-b border-border bg-warning/5 px-3 py-1.5"
+					>
+						{#if unflagged.length}
+							<Button
+								size="xs"
+								variant="ghost"
+								tone="neutral"
+								disabled={editing || isSaving}
+								tooltip="Replace the selection with unedited drafts that cleared all checks and have no overlap warnings."
+								onclick={() => onSelectAllCandidates(unflagged)}
+								>Select {unflagged.length} unflagged</Button
+							>
+						{:else}
+							<span class="text-xs font-medium text-warning-ink"
+								>{flags.length} flagged for review</span
+							>
+						{/if}
+						{#if flags.length}
+							<Button
+								size="xs"
+								variant="ghost"
+								tone="warning"
+								disabled={editing || isSaving}
+								onclick={() => onSelectCandidate(nextFlag)}
+								>{flags.length === 1 ? 'Review flag' : 'Next flag · ' + flags.length}</Button
+							>
+						{/if}
+					</div>
+				{/if}
 				<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2" inert={editing || isSaving}>
 					{#each rows as row (row.key)}
 						{#if row.kind === 'candidate'}
@@ -143,6 +222,7 @@
 									isActive={displayIndex === row.index}
 									isIncluded={selectedCandidateIndexes.has(row.index)}
 									isSaved={row.saved}
+									isSkipped={job?.skippedCandidateIndexes?.includes(row.index)}
 									review={row.review}
 									onSelect={() => onSelectCandidate(row.index)}
 									onToggleInclude={() => onToggleCandidate(row.index)}
@@ -169,6 +249,23 @@
 					total={candidates.length}
 					isIncluded={selectedCandidateIndexes.has(displayIndex)}
 					isSaved={savedIndexes.has(displayIndex)}
+					isSkipped={job?.skippedCandidateIndexes?.includes(displayIndex)}
+					onSkip={onSkip ? () => onSkip?.(displayIndex!) : undefined}
+					busy={isSaving}
+					onAdvance={job &&
+					onSkip &&
+					nextUndecided(job, selectedCandidateIndexes, displayIndex) !== null
+						? (decision) =>
+								decideAndAdvance(
+									job!,
+									selectedCandidateIndexes,
+									displayIndex!,
+									decision,
+									onToggleCandidate,
+									onSkip!,
+									onSelectCandidate
+								)
+						: undefined}
 					review={keptReviews[displayIndex]}
 					objective={objectiveForCandidate(job, activeCandidate)}
 					onToggleInclude={() => onToggleCandidate(displayIndex)}
@@ -203,26 +300,25 @@
 			tone="neutral"
 			shape="circle"
 			size="sm"
-			aria-label="Open stats for nerds"
-			tooltip="Stats for nerds"
+			aria-label="Open run details"
+			tooltip="run details"
 			aria-haspopup="dialog"
 			aria-expanded={diagnosticsOpen}
 			onclick={() => {
-				diagnosticsDialog.showModal();
 				diagnosticsOpen = true;
 			}}
 		>
 			<ChartNoAxesCombined size={16} />
 		</Button>
 		{#if editing}
-			<p class="text-xs text-foreground/55">Apply or cancel this edit to publish questions.</p>
+			<p class="text-xs text-foreground/55">Apply or cancel this edit before saving.</p>
 		{:else}
 			<p class="text-xs text-foreground/55">
 				{#if savedIndexes.size > 0}
-					<span class="font-medium text-success-ink">Published {savedIndexes.size}</span>
+					<span class="font-medium text-success-ink">Saved {savedIndexes.size}</span>
 					to {moduleTitle}.
 				{:else}
-					Selected questions publish directly to the module when saved.
+					Drafts stay private until published.
 				{/if}
 			</p>
 			<p class="hidden items-center gap-1 text-xs text-foreground/35 sm:flex">
@@ -253,57 +349,115 @@
 					<Button
 						size="sm"
 						disabled={selectedCount === 0 || isSaving || !isReady}
-						onclick={onSaveSelected}
+						onclick={() => onSaveSelected('draft')}
 					>
-						<Save size={14} />
-						{#if isSaving}
-							<ShimmerText text="Publishing…" class="font-medium" />
-						{:else}
-							<span class="max-w-[18rem] truncate">
-								Publish {selectedCount} question{selectedCount === 1 ? '' : 's'} to {moduleTitle}
-							</span>
-						{/if}
+						<Save size={14} />{isSaving
+							? 'Saving…'
+							: 'Save ' + selectedCount + ' as draft' + (selectedCount === 1 ? '' : 's')}
 					</Button>
+					<Button
+						size="sm"
+						variant="outline"
+						tone="neutral"
+						disabled={earlierReview || selectedCount === 0 || isSaving || !isReady}
+						onclick={() => {
+							snapshot = selection;
+							approvedFlags = false;
+							publishing = true;
+						}}>Publish…</Button
+					>
 				{/if}
 			</div>
 		{/if}
 	</div>
 </div>
 
-<dialog
-	bind:this={diagnosticsDialog}
-	class="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-sm border-l border-border bg-muted p-0 text-foreground shadow-xl backdrop:bg-black/30"
-	aria-labelledby="generation-details-title"
-	onclose={() => (diagnosticsOpen = false)}
->
-	<div class="flex h-full flex-col">
-		<div
-			class="flex shrink-0 items-center justify-between border-b border-border bg-background px-3 py-2"
-		>
-			<h2 id="generation-details-title" class="text-sm font-semibold">Stats for nerds</h2>
-			<Button
-				variant="ghost"
-				tone="neutral"
-				shape="circle"
-				size="sm"
-				aria-label="Close stats for nerds"
-				onclick={() => diagnosticsDialog.close()}
+<Dialog.Root bind:open={publishing}>
+	<Dialog.Content sheet>
+		<Dialog.Header>
+			<Dialog.Title
+				>Publish {selectedCount} question{selectedCount === 1 ? '' : 's'} to {moduleTitle}?</Dialog.Title
 			>
-				<X size={18} />
-			</Button>
-		</div>
+			<Dialog.Description
+				>Students can see published questions. Confirm you checked each selected answer and
+				explanation against the cited passages, including any edits made after screening.</Dialog.Description
+			>
+		</Dialog.Header>
+		{#if snapshot !== selection}
+			<p class="text-sm text-warning-ink">The selection changed. Go back and check it again.</p>
+		{:else if selectedFlags.length}
+			<div class="surface-muted space-y-3 p-3">
+				<p class="text-sm font-medium text-warning-ink">Flagged in your selection</p>
+				<ul class="max-h-44 space-y-2 overflow-y-auto text-sm">
+					{#each selectedFlags as i (i)}
+						<li>
+							<strong>Q{i + 1}</strong>
+							{keptReviews[i]?.editorialNote ?? 'Review this question against the quoted material.'}
+						</li>
+					{/each}
+				</ul>
+				<div class="flex items-center gap-2 text-sm">
+					<Checkbox id="studio-confirm-flags" bind:checked={approvedFlags} />
+					<label for="studio-confirm-flags">I checked these flags against the source.</label>
+				</div>
+			</div>
+		{/if}
+		<Dialog.Footer>
+			<Button variant="ghost" tone="neutral" onclick={() => (publishing = false)}
+				>Keep reviewing</Button
+			>
+			<Button
+				disabled={!selectedCount ||
+					isSaving ||
+					!isReady ||
+					snapshot !== selection ||
+					(selectedFlags.length > 0 &&
+						(!approvedFlags || selectedFlags.some((i) => !keptReviews[i]?.editorialNote)))}
+				onclick={() => {
+					publishing = false;
+					onSaveSelected('published', selectedFlags);
+				}}>Confirm and publish</Button
+			>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
+<Sheet.Root bind:open={diagnosticsOpen} onOpenChangeComplete={afterDetails}>
+	<Sheet.Content
+		side="right"
+		class="gap-0 bg-muted data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+	>
+		<Sheet.Header class="border-b border-border bg-background">
+			<Sheet.Title>Run details</Sheet.Title>
+			<Sheet.Description>Coverage, timing, activity and quality checks</Sheet.Description>
+		</Sheet.Header>
 		<div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
 			{#if telemetry}
 				<QuestionStudioTelemetryStrip {telemetry} />
 			{/if}
 
-			<QuestionStudioCoveragePanel rows={coverage} {job} {topReject} bind:open={coverageOpen} />
+			<QuestionStudioCoveragePanel
+				rows={coverage}
+				{job}
+				{topReject}
+				bind:open={coverageOpen}
+				onSelect={(i) => {
+					pendingTopic = candidates[i]?.topicId;
+					diagnosticsOpen = false;
+				}}
+			/>
 			<QuestionStudioActivityTicker
 				events={activity?.events ?? []}
 				{running}
 				bind:expanded={activityExpanded}
 			/>
-			{#if cutRows.length > 0}
+			{#if job?.production?.reasons.length}
+				<section class="surface p-3 text-xs">
+					<h3 class="mb-2 font-semibold">Why drafts were withheld</h3>
+					<ul class="space-y-2 text-foreground/75">
+						{#each job.production.reasons as reason, i (i + reason)}<li>{reason}</li>{/each}
+					</ul>
+				</section>
+			{:else if cutRows.length > 0}
 				<details class="rounded-2xl px-3 py-2 text-xs text-foreground/50">
 					<summary class="cursor-pointer select-none hover:text-foreground/75">
 						{cutRows.length}
@@ -324,5 +478,5 @@
 				</details>
 			{/if}
 		</div>
-	</div>
-</dialog>
+	</Sheet.Content>
+</Sheet.Root>

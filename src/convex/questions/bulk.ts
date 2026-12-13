@@ -1,3 +1,4 @@
+import { forgetManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
@@ -248,6 +249,7 @@ export const bulkDeleteQuestions = authCuratorMutation({
 				}
 
 				await shiftQuestionStats(ctx, [questionToDelete]);
+				await forgetManualLinks(ctx, questionToDelete);
 				await ctx.db.delete(questionId);
 				await ctx.scheduler.runAfter(0, internal.stemHighlights.deleteForQuestion, { questionId });
 				await ctx.scheduler.runAfter(0, internal.questionNotes.deleteForQuestion, { questionId });

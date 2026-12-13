@@ -1,3 +1,4 @@
+import type { DuplicateContext, QualitySlot } from './quality';
 import type { Id } from '../_generated/dataModel';
 import type { CandidateQuestion, DuplicateRisk, ExistingQuestionSummary } from './shared';
 import { normalizeText } from './text';
@@ -45,28 +46,23 @@ export function stemSimilarity(a: string, b: string) {
 	return jaccard(tokenize(normalizedA), tokenize(normalizedB));
 }
 
-function answerOverlap(candidate: CandidateQuestion, existing: ExistingQuestionSummary) {
-	const candidateAnswer = normalizeText(candidate.correctAnswers.join(' '));
-	const existingAnswers = new Set(
-		existing.correctAnswers
-			.map(
-				(answerId) =>
-					existing.options.find((option) => option.startsWith(`${answerId}:`)) ?? answerId
-			)
-			.map(normalizeText)
-	);
-	if (!candidateAnswer || existingAnswers.size === 0) return 0;
-	let best = 0;
-	for (const answer of existingAnswers) {
-		best = Math.max(best, jaccard(tokenize(candidateAnswer), tokenize(answer)));
-	}
-	return best;
+export function answerText(question: ExistingQuestionSummary) {
+	return question.correctAnswers
+		.map(
+			(id) =>
+				question.options.find((option) => option.startsWith(id + ':'))?.slice(id.length + 1) ?? id
+		)
+		.join(' / ');
 }
-
-function candidateAnswerSimilarity(left: CandidateQuestion, right: CandidateQuestion) {
-	const leftAnswer = tokenize(left.correctAnswers.join(' '));
-	const rightAnswer = tokenize(right.correctAnswers.join(' '));
-	return jaccard(leftAnswer, rightAnswer);
+function answerSimilarity(a: string, b: string) {
+	const plain = (s: string) =>
+		s
+			.toLowerCase()
+			.replace(/<[^>]+>/g, '')
+			.trim()
+			.replace(/\s+/g, ' ');
+	if (plain(a) && plain(a) === plain(b)) return 1;
+	return jaccard(tokenize(a), tokenize(b));
 }
 
 function candidateConceptSimilarity(left: CandidateQuestion, right: CandidateQuestion) {
@@ -85,13 +81,23 @@ export function scoreDuplicateRisk(
 
 	for (const existing of existingQuestions) {
 		const stemScore = stemSimilarity(candidate.stem, existing.stem);
-		const answerScore = answerOverlap(candidate, existing);
+		const answerScore = answerSimilarity(
+			candidate.correctAnswers.join(' / '),
+			answerText(existing)
+		);
 		const rationaleScore = stemSimilarity(
 			candidate.rationale,
 			existing.rationale ?? existing.searchText ?? ''
 		);
 
-		if (stemScore >= 0.78 || (stemScore >= 0.62 && answerScore >= 0.45)) {
+		if (
+			stemScore >= 0.78 ||
+			(stemScore >= 0.48 && answerScore >= 0.55) ||
+			(answerScore >= 0.8 && rationaleScore >= 0.45) ||
+			(candidate.objective &&
+				existing.objective &&
+				stemSimilarity(candidate.objective, existing.objective) >= 0.71)
+		) {
 			risk = 'high';
 			similarQuestionIds.push(existing._id);
 			continue;
@@ -104,10 +110,16 @@ export function scoreDuplicateRisk(
 
 	for (const other of otherCandidates) {
 		const stemScore = stemSimilarity(candidate.stem, other.stem);
-		const answerScore = candidateAnswerSimilarity(candidate, other);
+		const answerScore = answerSimilarity(
+			candidate.correctAnswers.join(' / '),
+			other.correctAnswers.join(' / ')
+		);
 		const rationaleScore = stemSimilarity(candidate.rationale, other.rationale);
 		const conceptScore = candidateConceptSimilarity(candidate, other);
 		if (
+			(candidate.objective &&
+				other.objective &&
+				stemSimilarity(candidate.objective, other.objective) >= 0.71) ||
 			stemScore >= 0.78 ||
 			(stemScore >= 0.48 && answerScore >= 0.55) ||
 			(stemScore >= 0.42 && rationaleScore >= 0.6) ||
@@ -123,4 +135,38 @@ export function scoreDuplicateRisk(
 	}
 
 	return { risk, similarQuestionIds: [...new Set(similarQuestionIds)].slice(0, 5) };
+}
+
+/** Rank existing questions for this batch; never let them crowd out reserved objectives. */
+export function selectDuplicateContext(
+	slots: QualitySlot[],
+	existing: Array<{ stem: string; topicTitle?: string }>,
+	reserved: string[] = []
+): DuplicateContext {
+	const terms = new Set(
+		slots.flatMap(
+			(slot) =>
+				`${slot.topicTitle} ${slot.objective} ${slot.evidence.map((chunk) => chunk.text).join(' ')}`
+					.toLowerCase()
+					.match(/[a-z0-9]{4,}/g) ?? []
+		)
+	);
+	return {
+		existing: existing
+			.map((question, index) => ({
+				stem: question.stem,
+				index,
+				score: [...terms].reduce(
+					(score, term) =>
+						score +
+						Number(`${question.topicTitle ?? ''} ${question.stem}`.toLowerCase().includes(term)),
+					0
+				)
+			}))
+			.filter((question) => question.score > 0)
+			.sort((a, b) => b.score - a.score || a.index - b.index)
+			.slice(0, 12)
+			.map((question) => question.stem),
+		reserved: [...new Set(reserved)]
+	};
 }

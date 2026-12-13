@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api, internal } from '../src/convex/_generated/api';
+import workflow from '@convex-dev/workflow/test';
 import { setup } from './questionStudio.fixtures';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -47,6 +48,56 @@ async function seedUploadMap() {
 	});
 	return context;
 }
+
+test('a stale or substituted topic selection cannot start a paid workflow', async () => {
+	const { ids, owner } = await seedUploadMap();
+	const source = { moduleId: ids.moduleId, documentId: ids.documentId };
+	const map = (await owner.query(api.questionStudio.context.getLatestSavedTopicMap, source))!;
+	const args = {
+		...source,
+		counts: { learn: 1, clinical: 0, criticalThinking: 0 },
+		requestedCount: 1,
+		topicMap: { id: map._id, updatedAt: map.updatedAt },
+		launch: { topics: map.topics }
+	};
+	await expect(
+		owner.mutation(api.questionStudio.jobs.createGenerationJob, {
+			...args,
+			topicMap: { ...args.topicMap, updatedAt: 7 }
+		})
+	).rejects.toThrow('topic map changed');
+	await expect(
+		owner.mutation(api.questionStudio.jobs.createGenerationJob, {
+			...args,
+			launch: { topics: [{ ...map.topics[0], topicId: 'fake' }] }
+		})
+	).rejects.toThrow('every selected topic');
+	expect(await owner.query(api.questionStudio.jobs.listOpenRuns, {})).toEqual([]);
+});
+
+test('the selected map launches once on the dedicated workflow, with server-owned inputs', async () => {
+	const { t, ids, owner } = await seedUploadMap();
+	workflow.register(t, 'studioWorkflow');
+	vi.stubEnv('ANTHROPIC_API_KEY', 'dummy-key-no-network');
+	const source = { moduleId: ids.moduleId, documentId: ids.documentId };
+	const map = (await owner.query(api.questionStudio.context.getLatestSavedTopicMap, source))!;
+	const jobId = await owner.mutation(api.questionStudio.jobs.createGenerationJob, {
+		...source,
+		counts: { learn: 1, clinical: 0, criticalThinking: 0 },
+		requestedCount: 1,
+		topicMap: { id: map._id, updatedAt: map.updatedAt },
+		launch: { topics: [{ ...map.topics[0], pageNumbers: [999] }] }
+	});
+	const job = await t.run((ctx) => ctx.db.get(jobId));
+	expect(job?.status).toBe('running');
+	expect(job?.production?.selectedTopicIds).toEqual(['saved']);
+	expect(job?.production?.workflowId).toBeTruthy();
+	expect(job?.sourceIndexedAt).toBe(1);
+	expect(job?.production?.round).toBe(0);
+	expect(await owner.query(api.questionStudio.jobs.listOpenRuns, {})).toHaveLength(1);
+	await owner.mutation(api.questionStudio.jobs.clearCurrentGenerationJob, { jobId });
+	expect(await owner.query(api.questionStudio.jobs.listOpenRuns, {})).toEqual([]);
+});
 
 test('legacy topic maps are reused without relabeling old orders as new types', async () => {
 	const { t, ids, owner } = await setup();

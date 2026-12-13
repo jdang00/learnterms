@@ -8,6 +8,8 @@ import r2 from '@convex-dev/r2/convex.config.js';
 import workflow from '@convex-dev/workflow/convex.config.js';
 const app = defineApp();
 app.use(workflow);
+// Studio and document ingestion need independent concurrency limits.
+app.use(workflow, { name: 'studioWorkflow' });
 app.use(agent);
 app.use(polar);
 app.use(rateLimiter);

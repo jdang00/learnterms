@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
 	hasRubricVocabulary,
 	isFeatureGrid,
+	nestedChoices,
 	itemWritingIssues,
 	typeIssues
 } from '../src/convex/questionStudio/checks';
@@ -92,6 +93,12 @@ test('type screens catch a patientless Clinical stem and a vignette in Learn', (
 			'A child with non-febrile seizures comes to clinic. Which is contraindicated?',
 			'learn'
 		)
+	).toHaveLength(1);
+	expect(
+		typeIssues(
+			'Which intervention is contraindicated in children with a history of seizures?',
+			'learn'
+		)
 	).toEqual([]);
 });
 
@@ -102,4 +109,14 @@ test('classification stems are flagged', () => {
 			stem: 'Which of the following is classified as a nonvascular ocular cause of transient monocular vision loss?'
 		}).some((issue) => issue.includes('classified or grouped'))
 	).toBe(true);
+});
+
+test('a result and the same result with a qualifier cannot both be choices', () => {
+	const options = ['Normal ERG', 'Supernormal ERG', 'Flat-line ERG', 'Asymmetric but normal ERG'];
+	expect(nestedChoices(options)).toBe(true);
+	expect(itemWritingIssues({ ...item, options }).join(' ')).toContain('overlapping');
+	expect(nestedChoices(['A delay', 'A delay with reduced amplitude'])).toBe(true);
+	expect(nestedChoices(['Normal ERG', 'Supernormal ERG', 'Abnormal ERG', 'Flat-line ERG'])).toBe(
+		false
+	);
 });

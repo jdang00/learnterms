@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '#lib/components/ui/tooltip/index.js';
 	import Check from '@lucide/svelte/icons/check';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { questionTypeLabel } from './questionStudioTypes';
@@ -12,6 +13,7 @@
 		isActive: boolean;
 		isIncluded: boolean;
 		isSaved?: boolean;
+		isSkipped?: boolean;
 		review?: CandidateReview;
 		onSelect: () => void;
 		onToggleInclude: () => void;
@@ -22,6 +24,7 @@
 		isActive,
 		isIncluded,
 		isSaved = false,
+		isSkipped = false,
 		review,
 		onSelect,
 		onToggleInclude
@@ -33,13 +36,22 @@
 		pages.length ? `p. ${[...new Set(pages)].slice(0, 2).join(', ')}` : ''
 	);
 	const verdictShort = $derived(
-		review?.verdict === 'accept' ? 'kept' : review?.verdict === 'revise' ? 'revised' : 'cut'
+		candidate.metadata.curatorEditedAt
+			? 'edited'
+			: review?.verdict === 'accept'
+				? 'checked'
+				: review?.verdict === 'revise'
+					? review.editorialNote
+						? 'flagged'
+						: 'revised'
+					: 'cut'
 	);
 	const verdictTitle = $derived(
 		candidate.metadata.reviewMode === 'local'
 			? 'Local evidence and structure checks only; review correctness before publishing.'
 			: review
-				? `Source support: ${review.sourceSupport}, answer: ${review.answerQuality}`
+				? (review.editorialNote ??
+					`Source support: ${review.sourceSupport}, answer: ${review.answerQuality}`)
 				: ''
 	);
 </script>
@@ -51,7 +63,7 @@
 		{isActive
 		? 'border border-primary/30 bg-primary/8 hover:bg-primary/12'
 		: 'border border-border/60 bg-background hover:border-border hover:bg-muted/40'}
-		{isSaved ? 'opacity-70' : ''}"
+		{isSaved || isSkipped ? 'opacity-70' : ''}"
 	onclick={onSelect}
 	onkeydown={(e) => e.key === 'Enter' && onSelect()}
 >
@@ -59,10 +71,13 @@
 		{#if isSaved}
 			<span
 				class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-ink"
-				title="Published to module"
+				role="img"
+				aria-label="Saved to module"
 			>
 				<Check size={12} />
 			</span>
+		{:else if isSkipped}
+			<span class="text-xs font-medium text-muted-foreground">Skipped</span>
 		{:else}
 			<Checkbox
 				class="mt-0.5 size-4"
@@ -84,17 +99,18 @@
 					<span class="font-mono text-foreground/35">{pageLabel}</span>
 				{/if}
 				{#if review}
-					<span class="uppercase tracking-wide text-foreground/35" title={verdictTitle}>
-						{verdictShort}
-					</span>
+					<Tip label={verdictTitle}
+						><span class="uppercase tracking-wide text-foreground/55">
+							{verdictShort}
+						</span></Tip
+					>
 				{/if}
 				{#if concern && !isSaved}
-					<span
-						title={concern}
-						class="rounded-full bg-warning px-2 py-px font-medium text-warning-foreground"
+					<Tip label={concern}
+						><span class="rounded-full bg-warning px-2 py-px font-medium text-warning-foreground">
+							Check this
+						</span></Tip
 					>
-						Check this
-					</span>
 				{/if}
 			</div>
 			<p class="line-clamp-2 text-sm leading-snug text-foreground tiptap-content-inline">

@@ -272,7 +272,7 @@ test('Claude pricing follows each model, the Haiku long-prompt rate and fallback
 	expect(estimateClaudeCost('claude-opus-5-5', { input: 0, output: 1_000_000 })).toBeCloseTo(20);
 	expect(
 		estimateClaudeCost('claude-sonnet-5-5', { input: 0, output: 0, cacheRead: 1_000_000 })
-	).toBeCloseTo(0.2);
+	).toBeCloseTo(0.1);
 	expect(
 		estimateClaudeCost('claude-sonnet-5-5', { input: 0, output: 0, cacheWrite: 1_000_000 })
 	).toBeCloseTo(2.5);

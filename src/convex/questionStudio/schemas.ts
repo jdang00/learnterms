@@ -31,6 +31,16 @@ export const learnBatchSchema = draftSchema.extend({
 		.max(15),
 	abstentions: z.array(draftSchema.shape.abstentions.element).max(15)
 });
+export const sectionBatchSchema = learnBatchSchema.extend({
+	questions: z
+		.array(
+			learnBatchSchema.shape.questions.element.extend({
+				decision: z.string().min(12).max(400),
+				topicTitle: z.string().min(2).max(100)
+			})
+		)
+		.max(3)
+});
 export type QualityDraft = z.infer<typeof draftSchema>['questions'][number];
 export const reviewSchema = z.object({
 	reviews: z

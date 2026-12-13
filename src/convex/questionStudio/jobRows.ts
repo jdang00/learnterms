@@ -1,3 +1,4 @@
+import { candidateRows as loadCandidates } from './inventory';
 import type { Doc } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 import type { GenerationJobSnapshot, JobEvent } from './shared';
@@ -60,19 +61,39 @@ export function closeWorkerState(
 	return next.sort((a, b) => a.index - b.index);
 }
 
+/** A usage update shouldn't transfer the full writing plan, text and event history.
+ * Question changes are delivered by the candidate index subscription. */
+export async function progressView(
+	ctx: QueryCtx,
+	job: Doc<'questionStudioJobs'>
+): Promise<GenerationJobSnapshot> {
+	const module = await ctx.db.get(job.moduleId);
+	return {
+		...job,
+		moduleClassId: module?.classId,
+		moduleTitle: module?.title,
+		...(job.production
+			? {
+					production: { ...job.production, reserve: [] },
+					workerBatchCount: job.plan?.workerBatches.length,
+					plan: job.plan && { ...job.plan, topicAllocations: [], workerBatches: [] }
+				}
+			: {}),
+		candidates: []
+	};
+}
+
 export async function hydrateGenerationJob(
 	ctx: QueryCtx | MutationCtx,
-	job: Doc<'questionStudioJobs'>
+	job: Doc<'questionStudioJobs'>,
+	alternates = false
 ): Promise<GenerationJobSnapshot> {
 	const module = await ctx.db.get(job.moduleId);
 	const eventRows = await ctx.db
 		.query('questionStudioJobEvents')
 		.withIndex('by_jobId', (q) => q.eq('jobId', job._id))
-		.collect();
-	const candidateRows = await ctx.db
-		.query('questionStudioJobCandidates')
-		.withIndex('by_jobId_index', (q) => q.eq('jobId', job._id))
-		.collect();
+		.take(250);
+	const candidateRows = await loadCandidates(ctx, job._id, alternates);
 	const candidates =
 		candidateRows.length > 0
 			? candidateRows.sort((a, b) => a.index - b.index).map((row) => row.candidate)

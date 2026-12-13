@@ -5,13 +5,41 @@ import { questionStudioRateLimiter } from './runtime';
 
 /** Reserve both buckets atomically; a rejected global reservation must not charge the user. */
 export const reserveGenerationTokens = internalMutation({
-	args: { userId: v.string(), allowance: v.number(), waitForCapacity: v.optional(v.boolean()) },
-	returns: v.union(v.null(), v.object({ retryAfter: v.number() })),
-	handler: async (ctx, { userId, allowance, waitForCapacity }) => {
+	args: {
+		userId: v.string(),
+		allowance: v.number(),
+		jobId: v.optional(v.id('questionStudioJobs')),
+		maxCost: v.optional(v.number()),
+		waitForCapacity: v.optional(v.boolean())
+	},
+	returns: v.union(
+		v.null(),
+		v.object({ retryAfter: v.number(), stopped: v.optional(v.boolean()) })
+	),
+	handler: async (ctx, { userId, allowance, waitForCapacity, jobId, maxCost }) => {
 		if (!Number.isSafeInteger(allowance) || allowance <= 0)
 			throw new Error('Invalid token allowance');
+		const job = jobId ? await ctx.db.get(jobId) : null;
+		if (jobId) {
+			if (!job?.production || job.status !== 'running' || job.dismissedAt)
+				throw Error('Run no longer active.');
+			const source = await ctx.db.get(job.documentId);
+			if (!source || source.deletedAt || source.metadata?.indexedAt !== job.sourceIndexedAt)
+				throw Error('Source changed during this run.');
+			if (!maxCost || !Number.isFinite(maxCost) || maxCost < 0)
+				throw Error('Invalid cost estimate.');
+			if (job.production.stopReason) return { retryAfter: 0, stopped: true };
+			const required = (job.usage?.costUsd ?? 0) + maxCost;
+			if (required + job.production.reservedUsd > job.production.budgetUsd) {
+				if (!waitForCapacity) throw Error('Run cost limit reached.');
+				if (required <= job.production.budgetUsd) return { retryAfter: 1000 };
+				await ctx.db.patch(jobId, { production: { ...job.production, stopReason: 'budget' } });
+				return { retryAfter: 0, stopped: true };
+			}
+		}
+		const perUser = jobId ? 'questionStudioGenerationTokens' : 'questionStudioTokenUsagePerUser';
 		if (waitForCapacity) {
-			const user = await questionStudioRateLimiter.check(ctx, 'questionStudioTokenUsagePerUser', {
+			const user = await questionStudioRateLimiter.check(ctx, perUser, {
 				key: userId,
 				count: allowance
 			});
@@ -21,7 +49,11 @@ export const reserveGenerationTokens = internalMutation({
 			if (!user.ok || !global.ok)
 				return { retryAfter: Math.max(user.retryAfter ?? 0, global.retryAfter ?? 0) };
 		}
-		await questionStudioRateLimiter.limit(ctx, 'questionStudioTokenUsagePerUser', {
+		if (job?.production && maxCost)
+			await ctx.db.patch(job._id, {
+				production: { ...job.production, reservedUsd: job.production.reservedUsd + maxCost }
+			});
+		await questionStudioRateLimiter.limit(ctx, perUser, {
 			key: userId,
 			count: allowance,
 			throws: true
@@ -34,11 +66,16 @@ export const reserveGenerationTokens = internalMutation({
 	}
 });
 
-/** Successful calls consume actual tokens, including cached input; failures keep their reservation. */
+/** Charge fresh input plus output. Unknown outcomes keep their reservation. */
 export const settleGenerationTokens = internalMutation({
-	args: { userId: v.string(), allowance: v.number(), actualTokens: v.number() },
+	args: {
+		userId: v.string(),
+		allowance: v.number(),
+		actualTokens: v.number(),
+		jobId: v.optional(v.id('questionStudioJobs'))
+	},
 	returns: v.null(),
-	handler: async (ctx, { userId, allowance, actualTokens }) => {
+	handler: async (ctx, { userId, allowance, actualTokens, jobId }) => {
 		if (
 			!Number.isSafeInteger(allowance) ||
 			allowance <= 0 ||
@@ -49,10 +86,10 @@ export const settleGenerationTokens = internalMutation({
 		const count = actualTokens - allowance;
 		// A negative count returns unused allowance. An overage becomes debt for the next call.
 		for (const name of [
-			'questionStudioTokenUsagePerUser',
+			jobId ? 'questionStudioGenerationTokens' : 'questionStudioTokenUsagePerUser',
 			'questionStudioGlobalTokenUsage'
 		] as const) {
-			const options = name === 'questionStudioTokenUsagePerUser' ? { key: userId } : {};
+			const options = name !== 'questionStudioGlobalTokenUsage' ? { key: userId } : {};
 			let adjustment = count;
 			if (count < 0) {
 				const state = await questionStudioRateLimiter.getValue(ctx, name, options);

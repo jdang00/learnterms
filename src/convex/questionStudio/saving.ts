@@ -1,3 +1,5 @@
+import { authCuratorMutation } from '../authQueries';
+import { candidateRows, moduleInventory } from './inventory';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
@@ -5,12 +7,12 @@ import { mutation } from '../_generated/server';
 import { applyQuestionCreationDeltaAndEvaluateBadges } from '../badgeEngine';
 import { adjustModuleQuestionCount } from '../moduleStats';
 import { assertSaveAccess, getActor } from './authorization';
-import { candidateToQuestionInsert } from './candidates';
+import { candidateToQuestionInsert, mechanicalCandidateGate } from './candidates';
 import { scoreDuplicateRisk } from './duplicates';
 import { hydrateGenerationJob } from './jobRows';
 import { answerPosition, assertStandaloneRationale } from './presentation';
 import { HARNESS_VERSION } from './quality';
-import type { ExistingQuestionSummary } from './shared';
+
 import { MAX_GENERATED_QUESTIONS, MAX_QUESTIONS_PER_MODULE, candidateValidator } from './shared';
 
 /** Curators edit content only; source provenance and the original AI draft stay server-owned. */
@@ -36,7 +38,8 @@ export const editCandidate = mutation({
 			throw new Error('Source was reindexed; regenerate before editing');
 		if (
 			!Number.isInteger(args.candidateIndex) ||
-			job.savedCandidateIndexes?.includes(args.candidateIndex)
+			job.savedCandidateIndexes?.includes(args.candidateIndex) ||
+			job.skippedCandidateIndexes?.includes(args.candidateIndex)
 		)
 			throw new Error('This candidate is already saved or unavailable');
 		const rows = await ctx.db
@@ -71,6 +74,10 @@ export const editCandidate = mutation({
 		const now = Date.now();
 		const candidate = {
 			...row.candidate,
+			objective:
+				stem !== row.candidate.stem || options[args.answerIndex] !== row.candidate.correctAnswers[0]
+					? undefined
+					: row.candidate.objective,
 			stem,
 			rationale,
 			options,
@@ -81,6 +88,28 @@ export const editCandidate = mutation({
 				curatorRevision: args.expectedRevision + 1
 			}
 		};
+		if (!mechanicalCandidateGate(candidate).pass)
+			throw Error('Check the answer, wording and cited pages.');
+		const inventory = await moduleInventory(ctx, {
+			jobId: job._id,
+			moduleId: job.moduleId,
+			documentId: job.documentId
+		});
+		const duplicate = scoreDuplicateRisk(candidate, inventory.existingQuestions, [
+			...inventory.pendingCandidates,
+			...rows
+				.filter(
+					(r) =>
+						r._id !== row._id &&
+						!job.savedCandidateIndexes?.includes(r.index) &&
+						!job.skippedCandidateIndexes?.includes(r.index)
+				)
+				.map((r) => r.candidate)
+		]);
+		if (duplicate.risk === 'high')
+			throw Error('This edit would repeat a question in this module or an open run.');
+		candidate.duplicateRisk = duplicate.risk;
+		candidate.similarQuestionIds = duplicate.similarQuestionIds;
 		await ctx.db.patch(row._id, {
 			candidate,
 			originalCandidate: row.originalCandidate ?? row.candidate
@@ -107,7 +136,10 @@ export const saveSelectedCandidates = mutation({
 		documentId: v.id('contentLib'),
 		jobId: v.id('questionStudioJobs'),
 		candidateIndexes: v.array(v.number()),
-		status: v.optional(v.union(v.literal('draft'), v.literal('published'), v.literal('archived')))
+		status: v.optional(v.union(v.literal('draft'), v.literal('published'))),
+		confirmEditedEvidence: v.optional(v.boolean()),
+		confirmedFlags: v.optional(v.array(v.number())),
+		expectedRevisions: v.optional(v.array(v.number()))
 	},
 	handler: async (ctx, args) => {
 		const { user } = await getActor(ctx);
@@ -132,15 +164,49 @@ export const saveSelectedCandidates = mutation({
 					!Number.isInteger(i) ||
 					i < 0 ||
 					i >= job.candidates.length ||
-					stored.savedCandidateIndexes?.includes(i)
+					stored.savedCandidateIndexes?.includes(i) ||
+					stored.skippedCandidateIndexes?.includes(i)
 			)
 		)
-			throw new Error('Invalid or already saved selection');
+			throw new Error('Invalid or already saved selection. Check for skipped questions.');
 		const candidates = args.candidateIndexes.map((i) => job.candidates[i]);
-		if (candidates.some((c) => !c.questionType || c.metadata.harnessVersion !== HARNESS_VERSION))
+		if (
+			stored.production &&
+			args.status === 'published' &&
+			args.expectedRevisions?.length !== candidates.length
+		)
+			throw Error('Confirm the current selection before publishing.');
+		if (
+			args.status === 'published' &&
+			stored.production?.editorial?.flaggedIndexes.some(
+				(i) => args.candidateIndexes.includes(i) && !args.confirmedFlags?.includes(i)
+			)
+		)
+			throw Error('Review the flagged questions against their sources before publishing.');
+		if (
+			args.expectedRevisions &&
+			candidates.some((c, i) => (c.metadata.curatorRevision ?? 0) !== args.expectedRevisions?.[i])
+		)
+			throw Error('A selected draft changed in another window. Review it again.');
+		if (
+			candidates.some(
+				(c) =>
+					!c.questionType ||
+					(c.metadata.harnessVersion !== HARNESS_VERSION &&
+						!(
+							c.metadata.harnessVersion === 'question-types-v36' &&
+							!stored.production &&
+							args.status !== 'published'
+						))
+			)
+		)
 			throw new Error('These drafts use an older quality harness. Regenerate before saving.');
 		await ctx.db.patch(args.jobId, {
-			savedCandidateIndexes: [...(stored.savedCandidateIndexes ?? []), ...args.candidateIndexes]
+			savedCandidateIndexes: [...(stored.savedCandidateIndexes ?? []), ...args.candidateIndexes],
+			pending:
+				(stored.savedCandidateIndexes?.length ?? 0) + args.candidateIndexes.length <
+				job.candidates.length,
+			updatedAt: Math.max(Date.now(), stored.updatedAt + 1)
 		});
 		if (candidates.length === 0) return { insertedIds: [], insertedCount: 0 };
 		if (candidates.length > MAX_GENERATED_QUESTIONS) {
@@ -156,40 +222,41 @@ export const saveSelectedCandidates = mutation({
 			);
 		}
 
-		const existing = await ctx.db
-			.query('question')
-			.withIndex('by_moduleId_order', (q) => q.eq('moduleId', args.moduleId))
-			.collect();
-		const existingSummaries: ExistingQuestionSummary[] = existing.map((question) => ({
-			_id: question._id,
-			stem: question.stem,
-			options: question.options.map((option) => `${option.id}:${option.text}`),
-			correctAnswers: question.correctAnswers,
-			rationale: question.rationale ?? question.explanation,
-			status: question.status,
-			searchText: question.searchText,
-			sourceDocumentId: question.metadata.generation?.sourceDocumentId,
-			sourcePageNumbers: question.metadata.generation?.sourcePageNumbers,
-			sourceCitations: question.metadata.generation?.sourceCitations,
-			topicTitle: question.metadata.generation?.topicTitle,
-			questionType: question.metadata.generation?.questionType,
-			reasoningOrder: question.metadata.generation?.reasoningOrder
-		}));
-		let nextOrder =
-			existing.length > 0 ? Math.max(...existing.map((question) => question.order)) + 1 : 0;
-		const status = 'published';
+		const {
+			questions: existing,
+			existingQuestions: existingSummaries,
+			pendingCandidates,
+			nextOrder: order
+		} = await moduleInventory(ctx, args);
+		let nextOrder = order;
+		const status = args.status ?? 'draft';
 		const insertedIds: Id<'question'>[] = [];
 
 		const previousPositions = existing
 			.filter((q) => !q.deletedAt && q.status !== 'archived')
 			.map(answerPosition);
 		for (const candidate of candidates) {
+			if (
+				!mechanicalCandidateGate(candidate).pass ||
+				candidate.metadata.jobId !== args.jobId ||
+				(stored.sourceMode === 'pages' &&
+					candidate.sourcePageNumbers.some((n) => !stored.selectedPageNumbers?.includes(n)))
+			)
+				throw Error('Check the answer and citations before saving.');
+			if (
+				status === 'published' &&
+				candidate.metadata.curatorEditedAt &&
+				!args.confirmEditedEvidence
+			)
+				throw Error('Confirm the edited questions against their source before publishing.');
 			if (candidate.metadata.sourceDocumentId !== args.documentId) {
 				throw new Error('Candidate source document does not match this save request');
 			}
-			const duplicate = scoreDuplicateRisk(candidate, existingSummaries);
+			const duplicate = scoreDuplicateRisk(candidate, existingSummaries, pendingCandidates);
 			if (duplicate.risk === 'high') {
-				throw new Error('A selected question is too similar to an existing module question');
+				throw new Error(
+					'A selected question is too similar to an existing question or an open run'
+				);
 			}
 			const insert = candidateToQuestionInsert(
 				candidate,
@@ -212,22 +279,19 @@ export const saveSelectedCandidates = mutation({
 				rationale: insert.rationale,
 				status,
 				searchText: insert.searchText,
-				sourceDocumentId: insert.metadata.generation.sourceDocumentId,
-				sourcePageNumbers: insert.metadata.generation.sourcePageNumbers,
-				sourceCitations: insert.metadata.generation.sourceCitations,
-				topicTitle: insert.metadata.generation.topicTitle,
-				questionType: insert.metadata.generation.questionType,
-				reasoningOrder: insert.metadata.generation.reasoningOrder
+				objective: candidate.objective
 			});
 			nextOrder++;
 		}
 
 		if (insertedIds.length > 0) {
-			await adjustModuleQuestionCount(ctx, args.moduleId, insertedIds.length, insertedIds.length);
-			const actor = await ctx.db
-				.query('users')
-				.withIndex('by_clerkUserId', (q) => q.eq('clerkUserId', identity.subject))
-				.first();
+			await adjustModuleQuestionCount(
+				ctx,
+				args.moduleId,
+				insertedIds.length,
+				status === 'published' ? insertedIds.length : 0
+			);
+			const actor = user;
 			if (actor) {
 				await applyQuestionCreationDeltaAndEvaluateBadges(ctx, {
 					userId: actor._id,
@@ -246,9 +310,70 @@ export const saveSelectedCandidates = mutation({
 				selected_count: insertedIds.length,
 				accepted_count: job.candidates.length,
 				requested_count: job.requestedCount,
-				harness_version: HARNESS_VERSION
+				harness_version: candidates[0].metadata.harnessVersion
 			}
 		});
 		return { insertedIds, insertedCount: insertedIds.length };
+	}
+});
+
+/** A pass stays visible to the owner, releases its coverage and can be undone until close. */
+export const setSkipped = authCuratorMutation({
+	args: {
+		jobId: v.id('questionStudioJobs'),
+		candidateIndex: v.number(),
+		skipped: v.boolean(),
+		expectedRevision: v.number()
+	},
+	returns: v.null(),
+	handler: async (ctx, { jobId, candidateIndex, skipped, expectedRevision }) => {
+		const job = await ctx.db.get(jobId);
+		if (
+			!job ||
+			job.createdByUserId !== ctx.user._id ||
+			job.status !== 'ready' ||
+			job.dismissedAt ||
+			!job.production ||
+			(ctx.user.role !== 'dev' && ctx.user.cohortId !== job.cohortId)
+		)
+			throw Error('Run is not available for review');
+		if (!Number.isInteger(candidateIndex) || job.savedCandidateIndexes?.includes(candidateIndex))
+			throw Error('This question has already been saved or is unavailable.');
+		const row = await ctx.db
+			.query('questionStudioJobCandidates')
+			.withIndex('by_jobId_index', (q) => q.eq('jobId', jobId).eq('index', candidateIndex))
+			.unique();
+		if (!row || (row.candidate.metadata.curatorRevision ?? 0) !== expectedRevision)
+			throw Error('The draft changed. Review it again.');
+		const next = new Set(job.skippedCandidateIndexes);
+		if (skipped) next.add(candidateIndex);
+		else {
+			const inventory = await moduleInventory(ctx, {
+				jobId,
+				moduleId: job.moduleId,
+				documentId: job.documentId
+			});
+			const pendingHere = (await candidateRows(ctx, jobId))
+				.filter(
+					(r) =>
+						r.index !== candidateIndex &&
+						!job.savedCandidateIndexes?.includes(r.index) &&
+						!next.has(r.index)
+				)
+				.map((r) => r.candidate);
+			if (
+				scoreDuplicateRisk(row.candidate, inventory.existingQuestions, [
+					...inventory.pendingCandidates,
+					...pendingHere
+				]).risk === 'high'
+			)
+				throw Error('A new question already covers this decision.');
+			next.delete(candidateIndex);
+		}
+		await ctx.db.patch(jobId, {
+			skippedCandidateIndexes: [...next],
+			updatedAt: Math.max(Date.now(), job.updatedAt + 1)
+		});
+		return null;
 	}
 });

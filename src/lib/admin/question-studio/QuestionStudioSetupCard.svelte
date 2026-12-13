@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { runBudget } from '../../../convex/questionStudio/questionTypes';
 	import QuestionStudioDestinationPicker from './QuestionStudioDestinationPicker.svelte';
 	import QuestionStudioSetupDialogs from './QuestionStudioSetupDialogs.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -10,7 +11,8 @@
 	import QuestionStudioPagePicker from './QuestionStudioPagePicker.svelte';
 	import QuestionStudioContextMeter from './QuestionStudioContextMeter.svelte';
 	import type { SourcePreviewBatch } from '../source/sourceContext';
-	import { useConvexClient } from 'convex-svelte';
+	import QuestionStudioCoverage from './QuestionStudioCoverage.svelte';
+	import { useQuery, useConvexClient } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import type { SourceMode } from '../../../convex/questionStudio/pageSelection';
 	import QuestionStudioSourceAttachment from './QuestionStudioSourceAttachment.svelte';
@@ -108,6 +110,11 @@
 	}: Props = $props();
 
 	const client = useConvexClient();
+	const coverage = useQuery(api.questionStudio.preflight.getCoverage, () =>
+		selectedDocumentId && selectedModuleId
+			? { documentId: selectedDocumentId, moduleId: selectedModuleId }
+			: 'skip'
+	);
 	let sourcePreview = $state<SourcePreviewBatch | null>(null);
 	let sourcePreviewError = $state('');
 	let sourceReload = $state(0);
@@ -175,13 +182,13 @@
 	);
 	const hint = $derived.by(() => {
 		if (!selectedDocumentId) return 'Choose a document for the agent to write from.';
-		if (!selectedModuleId) return 'Choose the module where these questions will be published.';
+		if (!selectedModuleId) return 'Choose the module for your questions.';
 		if (sourceMode === 'topics' && !isTopicMapLoading && topics.length === 0)
 			return "This document hasn't been mapped into topics yet, so choose the pages to use.";
 		if (sourceMode === 'pages' && selectedPageNumbers.length === 0)
 			return 'Choose at least one page.';
 		if (sourceMode === 'topics' && selectedTopics.length === 0) return 'Choose at least one topic.';
-		return 'Every question is checked against your document. Selected questions are published when you save them.';
+		return 'Studio checks the module and open drafts for overlap. Review the cited evidence before saving drafts or publishing.';
 	});
 </script>
 
@@ -339,6 +346,21 @@
 				/>
 			{/if}
 
+			{#if coverage.data && sourcePreview && selectedModuleId && selectedDocumentId}
+				{#key selectedDocumentId + selectedModuleId + sourceMode + sourcePreview.sourceIndexedAt}
+					<QuestionStudioCoverage
+						inventory={coverage.data}
+						requested={totalRequested}
+						pageStats={sourcePreview.pageCharacterCounts}
+						selected={contextPageNumbers}
+						onSelect={sourceMode === 'pages' ? (pages) => (selectedPageNumbers = pages) : undefined}
+					/>
+				{/key}
+			{:else if coverage.error && selectedModuleId && selectedDocumentId}
+				<p class="mt-3 text-xs text-warning-ink">
+					Could not preview coverage. Studio will check it before drafting.
+				</p>
+			{/if}
 			<Textarea
 				class="mt-9 resize-none border-border bg-muted/40 p-4 text-base leading-relaxed focus:bg-background"
 				rows={3}
@@ -370,13 +392,20 @@
 				</Button>
 				<Button
 					class="ml-auto gap-2 px-7"
-					disabled={!canGenerate || isGenerating}
+					disabled={!canGenerate ||
+						isGenerating ||
+						(coverage.data !== undefined && coverage.data.room < totalRequested)}
 					onclick={onGenerate}
 				>
 					<Sparkles size={16} />
 					Generate {totalRequested} question{totalRequested === 1 ? '' : 's'}
 				</Button>
 			</div>
+			{#if totalRequested}
+				<p class="mt-2 text-right text-xs text-muted-foreground">
+					Generation budget ${runBudget(totalRequested).toFixed(2)} · Drafts stay private until published
+				</p>
+			{/if}
 		</Card.Content>
 	</Card.Root>
 </div>

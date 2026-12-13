@@ -1,3 +1,15 @@
+import { isSavedMapForSource } from './topicMaps';
+import { omit } from 'convex-helpers';
+import { beginProduction, scopeValidator } from './workflow';
+import {
+	MAX_OPEN_PER_MODULE,
+	MAX_OPEN_PER_CREATOR,
+	candidateRows,
+	openCreatorJobs,
+	openModuleJobs
+} from './inventory';
+import { authCuratorQuery } from '../authQueries';
+import { findUserByClerkId } from '../access';
 import { v } from 'convex/values';
 import { generationDeadline, expireIfDue } from './deadline';
 import type { Doc } from '../_generated/dataModel';
@@ -5,12 +17,13 @@ import { internal } from '../_generated/api';
 import { internalMutation, internalQuery, mutation, query } from '../_generated/server';
 import { assertJobBinding } from './access';
 import { assertSaveAccess, getActor } from './authorization';
-import { hydrateGenerationJob, openWorkerState } from './jobRows';
+import { hydrateGenerationJob, progressView, openWorkerState } from './jobRows';
 import { normalizeSelectedPages } from './pageSelection';
 import { validateCounts } from './planning';
+import { closePlan } from './completion';
 import { HARNESS_VERSION } from './quality';
 import { questionStudioRateLimiter } from './runtime';
-import { MAX_GENERATED_QUESTIONS } from './shared';
+import { MAX_GENERATED_QUESTIONS, candidateValidator } from './shared';
 import { STAGE_MODELS } from '../aiModels';
 
 function medianOf(values: number[]): number | null {
@@ -31,6 +44,8 @@ export const createGenerationJob = mutation({
 		documentId: v.id('contentLib'),
 		moduleId: v.id('module'),
 		requestedCount: v.number(),
+		launch: v.optional(scopeValidator),
+		topicMap: v.optional(v.object({ id: v.id('questionStudioTopicMaps'), updatedAt: v.number() })),
 		sourceMode: v.optional(v.union(v.literal('topics'), v.literal('pages'))),
 		selectedPageNumbers: v.optional(v.array(v.number())),
 		sourceIndexedAt: v.optional(v.number()),
@@ -63,20 +78,13 @@ export const createGenerationJob = mutation({
 		)
 			throw new Error('Source changed. Reload the pages before starting a run.');
 		const now = Date.now();
-		const model = STAGE_MODELS.draft;
-		const existingJobs = await ctx.db
-			.query('questionStudioJobs')
-			.withIndex('by_createdByUserId', (q) => q.eq('createdByUserId', user._id))
-			.order('desc')
-			.take(50);
-		for (const job of existingJobs) {
-			await ctx.db.patch(job._id, {
-				dismissedAt: Date.now(),
-				...(job.status === 'queued' || job.status === 'running'
-					? { status: 'failed' as const, statusText: 'Cancelled', completedAt: Date.now() }
-					: {})
-			});
-		}
+		const model = STAGE_MODELS.leanDraft;
+		const [open, shared] = await Promise.all([
+			openCreatorJobs(ctx, user),
+			openModuleJobs(ctx, args.moduleId)
+		]);
+		if (open.length >= MAX_OPEN_PER_CREATOR || shared.length >= MAX_OPEN_PER_MODULE)
+			throw Error('Save or close an open run before starting another.');
 		const jobId = await ctx.db.insert('questionStudioJobs', {
 			documentId: args.documentId,
 			moduleId: args.moduleId,
@@ -84,6 +92,7 @@ export const createGenerationJob = mutation({
 			createdByUserId: user._id,
 			kind: 'candidate_generation',
 			status: 'queued',
+			pending: true,
 			statusText: 'Queued candidate generation.',
 			model,
 			sourceIndexedAt: document.metadata?.indexedAt,
@@ -108,19 +117,51 @@ export const createGenerationJob = mutation({
 			label: 'Queued',
 			detail: 'Preparing the agent run.'
 		});
-		await ctx.scheduler.runAfter(
-			(generationDeadline({
-				createdAt: now,
-				requestedCount: args.requestedCount,
-				requestedCounts: args.counts
-			}) ?? now + 601_000) -
-				now -
-				1000,
-			internal.questionStudio.jobs.expireGenerationJob,
-			{
-				jobId
+		if (args.launch) {
+			if (!args.counts) throw Error('Choose a question mix.');
+			const job = await ctx.db.get(jobId);
+			if (!job) throw Error('Cannot create run');
+			const scope = args.launch;
+			if (args.topicMap) {
+				const map = await ctx.db.get(args.topicMap.id);
+				if (
+					sourceMode !== 'topics' ||
+					!map ||
+					map.documentId !== args.documentId ||
+					map.updatedAt !== args.topicMap.updatedAt ||
+					!isSavedMapForSource(map, document)
+				) {
+					throw Error('The topic map changed. Reload it before starting another run.');
+				}
+				const choices = new Set(scope.topics.map((t) => t.topicId));
+				const topics = map.topics
+					.filter((t) => choices.has(t.topicId))
+					.map((t) => omit(t, ['suggestedOrders']));
+				if (
+					topics.length !== scope.topics.length ||
+					topics.length !== choices.size ||
+					topics.some((t) => !choices.delete(t.topicId))
+				)
+					throw Error('Check that every selected topic is in the current map.');
+				scope.topics = topics;
+				scope.startPage = map.startPage;
+				scope.endPage = map.endPage;
 			}
-		);
+			await beginProduction(ctx, job, user.clerkUserId, scope);
+		} else
+			await ctx.scheduler.runAfter(
+				(generationDeadline({
+					createdAt: now,
+					requestedCount: args.requestedCount,
+					requestedCounts: args.counts
+				}) ?? now + 601_000) -
+					now -
+					1000,
+				internal.questionStudio.jobs.expireGenerationJob,
+				{
+					jobId
+				}
+			);
 		return jobId;
 	}
 });
@@ -129,48 +170,53 @@ export const getCurrentGenerationJob = query({
 	args: {},
 	handler: async (ctx) => {
 		const { user } = await getActor(ctx);
-		const jobs = await ctx.db
-			.query('questionStudioJobs')
-			.withIndex('by_createdByUserId', (q) => q.eq('createdByUserId', user._id))
-			.order('desc')
-			.take(50);
-		const job = jobs.filter((j) => !j.dismissedAt).sort((a, b) => b.createdAt - a.createdAt)[0];
+		const [job] = await openCreatorJobs(ctx, user);
 		if (!job) return null;
 		return await hydrateGenerationJob(ctx, job);
 	}
 });
 
 export const clearCurrentGenerationJob = mutation({
-	args: {},
-	handler: async (ctx) => {
+	args: { jobId: v.optional(v.id('questionStudioJobs')) },
+	handler: async (ctx, args) => {
 		const { user } = await getActor(ctx);
-		const jobs = await ctx.db
-			.query('questionStudioJobs')
-			.withIndex('by_createdByUserId', (q) => q.eq('createdByUserId', user._id))
-			.order('desc')
-			.take(50);
-		for (const job of jobs) {
-			await ctx.db.patch(job._id, {
-				dismissedAt: Date.now(),
-				...(job.status === 'queued' || job.status === 'running'
-					? { status: 'failed' as const, statusText: 'Cancelled', completedAt: Date.now() }
-					: {})
-			});
-		}
-		return { deletedCount: jobs.length };
+		const job = args.jobId ? await ctx.db.get(args.jobId) : (await openCreatorJobs(ctx, user))[0];
+		if (!job || job.dismissedAt) return { deletedCount: 0 };
+		if (job.createdByUserId !== user._id || (user.role !== 'dev' && user.cohortId !== job.cohortId))
+			throw Error('Unauthorized');
+		await ctx.db.patch(job._id, {
+			...closePlan(job),
+			dismissedAt: Date.now(),
+			pending: false,
+			...(job.status === 'queued' || job.status === 'running'
+				? { status: 'failed' as const, statusText: 'Cancelled', completedAt: Date.now() }
+				: {})
+		});
+		return { deletedCount: 1 };
+	}
+});
+
+export const listReviewDrafts = authCuratorQuery({
+	args: { jobId: v.id('questionStudioJobs') },
+	returns: v.array(candidateValidator),
+	handler: async (ctx, { jobId }) => {
+		const rows = await candidateRows(ctx, jobId);
+		if (ctx.user.role !== 'dev' && rows.some((row) => row.cohortId !== ctx.user.cohortId))
+			throw Error('Unauthorized for this cohort');
+		return rows.map((row) => row.candidate);
 	}
 });
 
 export const getGenerationJob = query({
-	args: { jobId: v.id('questionStudioJobs') },
-	handler: async (ctx, { jobId }) => {
+	args: { jobId: v.id('questionStudioJobs'), progressOnly: v.optional(v.boolean()) },
+	handler: async (ctx, { jobId, progressOnly }) => {
 		const { user } = await getActor(ctx);
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
 		if (user.role !== 'dev' && user.cohortId !== job.cohortId) {
 			throw new Error('Unauthorized for this cohort');
 		}
-		return await hydrateGenerationJob(ctx, job);
+		return progressOnly ? await progressView(ctx, job) : await hydrateGenerationJob(ctx, job);
 	}
 });
 
@@ -187,8 +233,10 @@ export const getGenerationJobReviews = query({
 		}
 		const rows = await ctx.db
 			.query('questionStudioJobReviews')
-			.withIndex('by_jobId_candidateIndex', (q) => q.eq('jobId', jobId))
-			.collect();
+			.withIndex('by_jobId_candidateIndex', (q) =>
+				q.eq('jobId', jobId).lt('candidateIndex', MAX_GENERATED_QUESTIONS)
+			)
+			.take(MAX_GENERATED_QUESTIONS);
 		return rows.sort((a, b) => a.candidateIndex - b.candidateIndex).map((row) => row.review);
 	}
 });
@@ -212,9 +260,13 @@ export const getGenerationJobActivity = query({
 			.take(take);
 		const clerkUserId = user.clerkUserId;
 		const [perUser, global] = await Promise.all([
-			questionStudioRateLimiter.getValue(ctx, 'questionStudioTokenUsagePerUser', {
-				key: clerkUserId
-			}),
+			questionStudioRateLimiter.getValue(
+				ctx,
+				job.production ? 'questionStudioGenerationTokens' : 'questionStudioTokenUsagePerUser',
+				{
+					key: clerkUserId
+				}
+			),
 			questionStudioRateLimiter.getValue(ctx, 'questionStudioGlobalTokenUsage', {})
 		]);
 		return {
@@ -301,11 +353,11 @@ export const listCohortGenerationJobs = query({
 });
 
 export const getGenerationJobInternal = internalQuery({
-	args: { jobId: v.id('questionStudioJobs') },
-	handler: async (ctx, { jobId }) => {
+	args: { jobId: v.id('questionStudioJobs'), alternates: v.optional(v.boolean()) },
+	handler: async (ctx, { jobId, alternates }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		return await hydrateGenerationJob(ctx, job);
+		return await hydrateGenerationJob(ctx, job, alternates);
 	}
 });
 
@@ -319,10 +371,7 @@ export const claimGenerationJob = internalMutation({
 	},
 	returns: v.boolean(),
 	handler: async (ctx, args) => {
-		const user = await ctx.db
-			.query('users')
-			.withIndex('by_clerkUserId', (q) => q.eq('clerkUserId', args.clerkUserId))
-			.first();
+		const user = await findUserByClerkId(ctx, args.clerkUserId);
 		const job = await ctx.db.get(args.jobId);
 		if (!user || !job || !['dev', 'admin', 'curator'].includes(user.role ?? ''))
 			throw new Error('Unauthorized');
@@ -353,6 +402,9 @@ export const claimWorker = internalMutation({
 			!job ||
 			job.status !== 'running' ||
 			job.dismissedAt ||
+			!Number.isSafeInteger(args.workerIndex) ||
+			args.workerIndex < 0 ||
+			(job.production && !job.plan?.workerBatches[args.workerIndex]) ||
 			job.claimedWorkers?.includes(args.workerIndex)
 		)
 			return null;
@@ -377,5 +429,37 @@ export const expireGenerationJob = internalMutation({
 		const job = await ctx.db.get(args.jobId);
 		if (job) await expireIfDue(ctx, job);
 		return null;
+	}
+});
+export const listOpenRuns = authCuratorQuery({
+	args: {},
+	returns: v.array(
+		v.object({
+			jobId: v.id('questionStudioJobs'),
+			module: v.string(),
+			source: v.string(),
+			status: v.string(),
+			requested: v.number(),
+			ready: v.number(),
+			saved: v.number(),
+			skipped: v.number(),
+			createdAt: v.number()
+		})
+	),
+	handler: async (ctx) => {
+		const jobs = await openCreatorJobs(ctx, ctx.user);
+		return Promise.all(
+			jobs.map(async (j) => ({
+				jobId: j._id,
+				module: (await ctx.db.get(j.moduleId))?.title ?? 'Unavailable module',
+				source: (await ctx.db.get(j.documentId))?.title ?? 'Unavailable source',
+				status: j.status,
+				requested: j.requestedCount,
+				ready: j.candidateCount ?? 0,
+				saved: j.savedCandidateIndexes?.length ?? 0,
+				skipped: j.skippedCandidateIndexes?.length ?? 0,
+				createdAt: j.createdAt
+			}))
+		);
 	}
 });

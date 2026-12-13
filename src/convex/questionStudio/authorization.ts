@@ -1,13 +1,11 @@
+import { findUserByClerkId } from '../access';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
 
 export async function getActor(ctx: Pick<QueryCtx, 'db' | 'auth'>) {
 	const identity = await ctx.auth.getUserIdentity();
 	if (!identity) throw new Error('Unauthorized');
-	const user = await ctx.db
-		.query('users')
-		.withIndex('by_clerkUserId', (q) => q.eq('clerkUserId', identity.subject))
-		.first();
+	const user = await findUserByClerkId(ctx, identity.subject);
 	if (!user) throw new Error('User not found');
 	if (!(user.role === 'dev' || user.role === 'admin' || user.role === 'curator')) {
 		throw new Error('Unauthorized');

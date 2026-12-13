@@ -1,3 +1,4 @@
+import { questionTypes } from './questionStudioTypes';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '../../../convex/_generated/api';
 import type { CandidateQuestion, QuestionType } from './questionStudioTypes';
@@ -39,6 +40,10 @@ export function rejectedReviews(reviews: CandidateReview[]): CandidateReview[] {
 /** One entry per question the planner intends to write, in the order workers take them. */
 export function plannedSlots(job?: AgentJob | null): PlannedSlot[] {
 	if (!job) return [];
+	if (job.production && job.requestedCounts)
+		return questionTypes.flatMap((questionType) =>
+			Array.from({ length: job.requestedCounts![questionType] }, () => ({ questionType }))
+		);
 	const batches = job.plan?.workerBatches ?? [];
 	if (batches.length === 0)
 		return Array.from({ length: Math.max(0, job.requestedCount) }, () => ({}));
@@ -58,7 +63,7 @@ export function objectiveForCandidate(
 	const allocation = job?.plan?.topicAllocations?.find(
 		(item) => item.topicId === candidate.topicId
 	);
-	return allocation?.notes?.trim() ?? '';
+	return candidate.objective?.trim() || allocation?.notes?.trim() || '';
 }
 
 export function buildRunRows(options: {
@@ -79,6 +84,33 @@ export function buildRunRows(options: {
 		saved: savedIndexes.has(index)
 	}));
 
+	if (job?.production && job.requestedCounts) {
+		const production = job.production;
+		const missing = questionTypes.flatMap((questionType) =>
+			Array.from(
+				{
+					length: Math.max(
+						0,
+						job.requestedCounts![questionType] -
+							candidates.filter((c) => c.questionType === questionType).length
+					)
+				},
+				() => ({ questionType })
+			)
+		);
+		missing.forEach((slot, i) => {
+			if (job.status === 'running' || job.status === 'queued')
+				rows.push({ kind: 'pending', key: 'p:' + i, slot, writing: i === 0 });
+			else
+				rows.push({
+					kind: 'cut',
+					key: 'x:' + i,
+					slot,
+					reason: production.reasons[i] ?? job.statusText
+				});
+		});
+		return rows;
+	}
 	const cuts: Array<{ reason: string }> = [
 		...rejectedReviews(reviews).map((review) => ({
 			reason: review.reasons[0] ?? 'Cut during review.'
@@ -124,9 +156,9 @@ export function runPhase(job?: AgentJob | null): RunPhase {
 	if (job.status === 'ready') return 'ready';
 	if (job.status === 'failed') return 'failed';
 	if (!job.plan) return 'planning';
-	const batches = job.plan.workerBatches ?? [];
+	const batchCount = job.workerBatchCount ?? job.plan.workerBatches.length;
 	const done = (job.completedWorkerCount ?? 0) + (job.failedWorkerCount ?? 0);
-	if (batches.length > 0 && done >= batches.length) return 'checking';
+	if (batchCount > 0 && done >= batchCount) return 'checking';
 	return 'writing';
 }
 
@@ -134,18 +166,26 @@ export function runHeadline(job: AgentJob | null | undefined, candidateCount: nu
 	const phase = runPhase(job);
 	const planned = plannedSlots(job).length || job?.requestedCount || 0;
 	if (phase === 'planning') return 'Reading your source';
+	if (phase === 'writing' && job?.production && job.production.round > 1)
+		return 'Filling gaps · ' + candidateCount + ' of ' + planned;
 	if (phase === 'writing') return `Writing ${candidateCount} of ${planned}`;
 	if (phase === 'checking') return 'Checking every question';
 	if (phase === 'failed') return job?.statusText || 'Run stopped';
-	return `${candidateCount} ready to review`;
+	return candidateCount < planned
+		? candidateCount + ' of ' + planned + ' ready'
+		: candidateCount + ' ready to review';
 }
 
 /** Why a curator should read a draft more carefully, or '' when nothing stood out. */
 export function candidateConcern(candidate: CandidateQuestion, review?: CandidateReview): string {
-	if (candidate.duplicateRisk !== 'low')
-		return candidate.duplicateRisk === 'high'
-			? 'This likely repeats a question already in the module.'
-			: 'This may overlap with a question already in the module.';
+	const overlap =
+		candidate.duplicateRisk === 'high'
+			? 'This likely repeats another question.'
+			: candidate.duplicateRisk === 'medium'
+				? 'Check for overlap with an existing question or open draft.'
+				: '';
+	if (review?.editorialNote || overlap)
+		return [review?.editorialNote, overlap].filter(Boolean).join(' ');
 	if (review?.sourceSupport === 'weak')
 		return review.reasons[0] ?? 'The document only weakly supports this question.';
 	if (review?.answerQuality === 'ambiguous')
@@ -206,7 +246,7 @@ export function runTelemetry(options: {
 	const workersDone = workerStates.filter((state) => state.finishedAt !== undefined).length;
 	const workersTotal = Math.max(
 		workerStates.length,
-		job.plan?.workerBatches?.length ?? 0,
+		job.workerBatchCount ?? job.plan?.workerBatches?.length ?? 0,
 		workersDone
 	);
 	const kept = reviews.length > 0 ? acceptedReviews(reviews).length : undefined;
@@ -218,7 +258,9 @@ export function runTelemetry(options: {
 	const lastEventAt = activity?.events?.length
 		? activity.events[activity.events.length - 1].at
 		: undefined;
-	const quietFor = running && lastEventAt ? now - lastEventAt : 0;
+	const quietFor = running
+		? now - Math.max(usage?.lastCallAt ?? 0, lastEventAt ?? job.createdAt)
+		: 0;
 	const budget = activity?.tokenBudget;
 
 	return {
@@ -227,7 +269,9 @@ export function runTelemetry(options: {
 		drafted: candidates.length,
 		planned,
 		kept,
-		cut: rejectedReviews(reviews).length + (job.blockedDuplicateCount ?? 0),
+		cut:
+			job.production?.withheld ??
+			rejectedReviews(reviews).length + (job.blockedDuplicateCount ?? 0),
 		workersRunning: Math.max(0, workerStates.length - workersDone),
 		workersDone,
 		workersTotal,
@@ -252,6 +296,8 @@ export function runTelemetry(options: {
 }
 
 export type CoverageRow = {
+	page?: number;
+	indexes?: number[];
 	topicId: string;
 	topicTitle: string;
 	planned: number;
@@ -267,6 +313,37 @@ export function coverageRows(options: {
 	savedIndexes?: Set<number>;
 }): CoverageRow[] {
 	const { job, candidates, reviews } = options;
+	if (job?.production) {
+		const support = job.production.supportPages;
+		const pages = new Set(
+			support ? Object.values(support).flat() : (job.selectedPageNumbers ?? [])
+		);
+		const skipped = new Set(job.skippedCandidateIndexes);
+		const cited = new Map<number, number[]>();
+		candidates.forEach((candidate, i) => {
+			if (skipped.has(i)) return;
+			for (const n of new Set(candidate.sourcePageNumbers)) {
+				pages.add(n);
+				const list = cited.get(n) ?? [];
+				list.push(i);
+				cited.set(n, list);
+			}
+		});
+		return [...pages]
+			.sort((a, b) => a - b)
+			.map((page) => {
+				const indexes = cited.get(page) ?? [];
+				return {
+					page,
+					indexes,
+					topicId: 'page-' + page,
+					topicTitle: 'Page ' + page,
+					planned: 0,
+					drafted: indexes.length,
+					kept: indexes.length
+				};
+			});
+	}
 	const allocations = job?.plan?.topicAllocations ?? [];
 	const rows = new Map<string, CoverageRow>();
 	for (const allocation of allocations) {

@@ -21,6 +21,14 @@ export const questionStudioRateLimiter = new RateLimiter(components.rateLimiter,
 	questionStudioGenerationStart: { kind: 'fixed window', rate: 6, period: 10 * MINUTE },
 	questionStudioGlobalGenerationStart: { kind: 'fixed window', rate: 80, period: MINUTE },
 	questionAssistStart: { kind: 'fixed window', rate: 30, period: 10 * MINUTE },
+	// Generation reserves input and the full output allowance for each parallel
+	// reader. Share the global bucket with the other tools, preserve their own rates.
+	questionStudioGenerationTokens: {
+		kind: 'token bucket',
+		rate: 420_000,
+		period: MINUTE,
+		capacity: 360_000
+	},
 	questionStudioTokenUsagePerUser: {
 		kind: 'token bucket',
 		rate: 120_000,

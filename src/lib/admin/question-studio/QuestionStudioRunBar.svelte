@@ -26,6 +26,7 @@
 		canStartNewRun: boolean;
 		unsavedCount?: number;
 		onStartNewRun: () => void;
+		onCloseRun: () => void;
 	}
 
 	let {
@@ -39,7 +40,8 @@
 		topicsTotal,
 		canStartNewRun,
 		unsavedCount = 0,
-		onStartNewRun
+		onStartNewRun,
+		onCloseRun
 	}: Props = $props();
 
 	let confirmingNewRun = $state(false);
@@ -65,11 +67,6 @@
 			.map((type) => `${counts[type]} ${questionTypeDefinitions[type].label.toLowerCase()}`)
 			.join(', ')
 	);
-
-	function requestNewRun() {
-		if (unsavedCount > 0) confirmingNewRun = true;
-		else onStartNewRun();
-	}
 </script>
 
 <div class="shrink-0 border-b border-border bg-background">
@@ -117,27 +114,22 @@
 			{/if}
 
 			{#if canStartNewRun}
-				<!-- The trigger only opens the confirmation when there are unsaved drafts. -->
+				<Button variant="soft" tone="neutral" size="sm" onclick={onStartNewRun}
+					><RotateCcw size={13} />New run</Button
+				>
 				<Popover.Root bind:open={confirmingNewRun}>
 					<Popover.Trigger>
 						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="soft"
-								tone="neutral"
-								size="sm"
-								class="gap-1.5"
-								onclick={requestNewRun}
-							>
-								<RotateCcw size={13} />
-								<span class="hidden sm:inline">New run</span>
+							<Button {...props} variant="soft" tone="neutral" size="sm" class="gap-1.5">
+								{working ? 'Cancel' : 'Close'}
 							</Button>
 						{/snippet}
 					</Popover.Trigger>
 					<Popover.Content align="end" class="w-72" aria-label="Discard unsaved drafts">
 						<p class="text-sm leading-relaxed">
-							{unsavedCount} draft{unsavedCount === 1 ? " hasn't" : "s haven't"} been saved. Starting
-							a new run discards {unsavedCount === 1 ? 'it' : 'them'}.
+							{working ? 'Stop generation and close this run?' : 'Close this run?'}
+							{unsavedCount} unsaved question{unsavedCount === 1 ? '' : 's'} will leave the review queue.
+							Saved questions stay in the module.
 						</p>
 						<div class="mt-3 flex gap-1.5">
 							<Button
@@ -155,10 +147,10 @@
 								class="flex-1"
 								onclick={() => {
 									confirmingNewRun = false;
-									onStartNewRun();
+									onCloseRun();
 								}}
 							>
-								Discard
+								{working ? 'Stop and close' : 'Close run'}
 							</Button>
 						</div>
 					</Popover.Content>

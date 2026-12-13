@@ -1,3 +1,4 @@
+import { syncManualLinks } from '../questions/documentLinks';
 import { v } from 'convex/values';
 import { internalMutation, internalQuery } from '../_generated/server';
 import type { MutationCtx } from '../_generated/server';
@@ -341,5 +342,29 @@ export const updateQuestionAuthorForClass = internalMutation({
 			questionsUpdated: totalUpdated,
 			message: `Updated ${totalUpdated} questions across ${modules.length} modules to be authored by ${args.firstName} ${args.lastName}`
 		};
+	}
+});
+
+/** Manual sources only. AI citations use a regular index and need no backfill. */
+export const backfillManualSourceLinks = internalMutation({
+	args: pagedArgs,
+	returns: v.object({ updated: v.number(), done: v.boolean(), cursor: v.string() }),
+	handler: async (ctx, args) => {
+		const page = await ctx.db.query('question').paginate({
+			cursor: args.cursor ?? null,
+			numItems: Math.max(1, Math.min(100, args.batchSize ?? 75))
+		});
+		let updated = 0;
+		for (const q of page.page) {
+			if (!q.metadata.source && !q.metadata.sources) continue;
+			if (await syncManualLinks(ctx, q._id, q.metadata)) updated++;
+		}
+		await scheduleNextPage(
+			ctx,
+			internal.migrations.questions.backfillManualSourceLinks,
+			args,
+			page
+		);
+		return { updated, done: page.isDone, cursor: page.continueCursor };
 	}
 });

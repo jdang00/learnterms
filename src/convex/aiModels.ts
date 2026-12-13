@@ -6,10 +6,9 @@ export const CLAUDE_OPUS = 'claude-opus-5-5';
 export const claudeModels = [CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS] as const;
 export type ClaudeModel = (typeof claudeModels)[number];
 
-// Default model per stage, chosen from the October 2026 eval
-// (dev/benchmarks/question-studio/2026-10-28-claude). Studio's default lean pipeline has Opus
-// draft alone, gated by a Haiku blind solve: $0.077 per good question against $0.19 for the
-// reviewed pipeline (Sonnet draft, Opus review), whose Sonnet reviewer kept 0 good of 15.
+// Studio v37 uses Haiku for planning and cross-question checks, Opus to write,
+// and Sonnet for blind solutions and source verification. See the December scale
+// benchmark. Older evaluation paths still use the original stage keys.
 export const STAGE_MODELS = {
 	leanDraft: CLAUDE_OPUS,
 	draft: CLAUDE_SONNET,

@@ -1,3 +1,4 @@
+import { syncManualLinks, forgetManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import { authCuratorMutation } from '../authQueries';
@@ -114,6 +115,7 @@ export const insertQuestion = authCuratorMutation({
 			correctAnswers: correctAnswerIds,
 			searchText
 		});
+		if (validSources.length) await syncManualLinks(ctx, id, metadata);
 		await attachQuestionImages(ctx, id, images ?? []);
 		await adjustModuleQuestionCount(
 			ctx,
@@ -301,6 +303,7 @@ export const updateQuestion = authCuratorMutation({
 				requested === null ? null : await validateManualSources(ctx, args.moduleId, requested)
 			);
 		}
+		if (requested !== undefined) await syncManualLinks(ctx, args.questionId, metadata);
 		await ctx.db.patch(args.questionId, {
 			metadata,
 			type: convertQuestionType(args.type),
@@ -353,6 +356,7 @@ export const deleteQuestion = authCuratorMutation({
 		}
 
 		await shiftQuestionStats(ctx, [questionToDelete]);
+		await forgetManualLinks(ctx, questionToDelete);
 		await ctx.db.delete(args.questionId);
 		await ctx.scheduler.runAfter(0, internal.stemHighlights.deleteForQuestion, {
 			questionId: args.questionId

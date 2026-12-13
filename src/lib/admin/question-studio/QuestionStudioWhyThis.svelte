@@ -1,4 +1,5 @@
 <script lang="ts">
+	import QuestionStudioRelated from './QuestionStudioRelated.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import { useConvexClient } from 'convex-svelte';
@@ -25,28 +26,30 @@
 
 	const citations = $derived(candidate.sourceCitations ?? []);
 	const checks = $derived(
-		candidate.metadata.reviewMode === 'local'
-			? 'Quotes and answer structure checked. Verify the answer and distractors before publishing; no separate AI review was run.'
-			: [
-					review &&
+		candidate.metadata.curatorEditedAt
+			? 'You edited this question after screening. Check the new wording and answer against the cited text.'
+			: candidate.metadata.reviewMode === 'local'
+				? 'Quotes and answer structure checked. This draft still needs an independent answer and distractor check.'
+				: [
+						review &&
+							{
+								strong: 'The source check passed on the original draft.',
+								partial: 'Check the flagged claim against the cited text.',
+								weak: 'Weakly supported by the document.'
+							}[review.sourceSupport],
+						review &&
+							(review.answerQuality === 'clear'
+								? 'A second model chose the same answer.'
+								: 'The editor could not confirm a unique answer.'),
 						{
-							strong: 'Well supported by the document.',
-							partial: 'Partly supported by the document.',
-							weak: 'Weakly supported by the document.'
-						}[review.sourceSupport],
-					review &&
-						(review.answerQuality === 'clear'
-							? 'The answer is clear.'
-							: 'More than one option could be read as correct.'),
-					{
-						low: 'No overlap with existing questions.',
-						medium: 'May overlap with an existing question.',
-						high: 'Likely repeats an existing question.'
-					}[candidate.duplicateRisk],
-					review?.revisedStem && 'The reviewer rewrote the wording.'
-				]
-					.filter(Boolean)
-					.join(' ')
+							low: 'No close match flagged.',
+							medium: 'May overlap with an existing question.',
+							high: 'Likely repeats an existing question.'
+						}[candidate.duplicateRisk],
+						review?.revisedStem && 'The reviewer rewrote the wording.'
+					]
+						.filter(Boolean)
+						.join(' ')
 	);
 	const intent = $derived(
 		[
@@ -104,7 +107,7 @@
 						tone="neutral"
 						size="xs"
 						class="gap-1 font-normal"
-						tooltip={citation.quote || `Open the document at page ${citation.pageNumber}`}
+						tooltip={`Open the document at page ${citation.pageNumber}`}
 						disabled={openingCitationId !== null}
 						onclick={() => openEvidence(citation.citationId, citation.pageNumber)}
 					>
@@ -120,6 +123,29 @@
 				<span class="text-foreground/45">No page reference was attached.</span>
 			{/if}
 		</div>
+		{#if citations.some((c) => c.quote)}
+			<details class="surface-inset p-3">
+				<summary class="cursor-pointer text-xs font-medium text-primary-ink"
+					>Read cited passages</summary
+				>
+				{#each citations as citation, i (citation.citationId + i)}
+					{#if citation.quote}{@const start = citation.anchor
+							? citation.quote.indexOf(citation.anchor)
+							: -1}
+						<p class="mt-3 text-xs font-medium">Page {citation.pageNumber}</p>
+						<blockquote
+							class="mt-1 whitespace-pre-wrap break-words border-l-2 border-primary/40 pl-3"
+						>
+							{#if citation.anchor && start >= 0}{citation.quote.slice(0, start)}<mark
+									class="bg-warning/20 text-foreground">{citation.anchor}</mark
+								>{citation.quote.slice(start + citation.anchor.length)}{:else}{citation.quote}{/if}
+						</blockquote>{/if}
+				{/each}
+			</details>
+		{/if}
+		{#if candidate.metadata.jobId && review}
+			<QuestionStudioRelated jobId={candidate.metadata.jobId} {index} />
+		{/if}
 		{#if evidenceError}
 			<p class="text-xs text-error-ink" role="alert">{evidenceError}</p>
 		{/if}

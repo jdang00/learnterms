@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import {
+	StudioReview,
+	unflaggedPicks,
+	decideAndAdvance,
+	nextUndecided,
+	distribute,
+	readSavedCounts
+} from '../src/lib/admin/question-studio/questionStudioReview.svelte';
+import { coverageRows, type AgentJob } from '../src/lib/admin/question-studio/questionStudioRun';
+
+function job(id: string, topics: string[], revision = 0) {
+	return {
+		_id: id,
+		production: {},
+		candidates: topics.map((topicId) => ({ topicId, metadata: { curatorRevision: revision } }))
+	} as unknown as AgentJob;
+}
+
+beforeEach(() => {
+	const data = new Map<string, string>();
+	vi.stubGlobal('sessionStorage', {
+		getItem: (key: string) => data.get(key) ?? null,
+		setItem: (key: string, value: string) => data.set(key, value),
+		removeItem: (key: string) => data.delete(key)
+	});
+});
+afterEach(() => vi.unstubAllGlobals());
+
+test('picks follow the source decision through compaction, reset, resume and edits', () => {
+	const state = new StudioReview();
+	state.sync(job('first', ['a', 'b', 'c']));
+	expect(state.selected.size).toBe(0);
+	state.set([1, 2]);
+	state.sync(job('first', ['b', 'c']));
+	expect([...state.selected]).toEqual([0, 1]);
+	state.reset();
+	state.sync(job('second', ['b', 'c']));
+	expect(state.selected.size).toBe(0);
+	state.sync(job('first', ['b', 'c']));
+	expect([...state.selected]).toEqual([0, 1]);
+	state.sync(job('first', ['b', 'c'], 1));
+	expect(state.selected.size).toBe(0);
+	expect(sessionStorage.getItem('studio-picks:first')).toBeNull();
+});
+
+test('blocked or out-of-range picks are never restored or selected again by a stale event', () => {
+	const state = new StudioReview();
+	const run = job('run', ['a', 'b', 'c']);
+	state.sync(run);
+	state.set([0, 1, 2, 3]);
+	state.sync({ ...run, savedCandidateIndexes: [0], skippedCandidateIndexes: [1] });
+	expect([...state.selected]).toEqual([2]);
+	state.toggle(1);
+	expect([...state.selected]).toEqual([2]);
+	state.sync(run);
+	expect([...state.selected]).toEqual([2]);
+});
+
+test('picks still work without storage', () => {
+	vi.stubGlobal('sessionStorage', undefined);
+	const state = new StudioReview();
+	state.sync(job('run', ['a']));
+	state.toggle(0);
+	expect([...state.selected]).toEqual([0]);
+	state.sync(job('other', ['a']));
+	expect(state.selected.size).toBe(0);
+});
+
+test('restore only valid counts, keep adjustments bounded', () => {
+	const counts = { learn: 9, clinical: 4, criticalThinking: 1 };
+	expect(readSavedCounts(counts)).toEqual(counts);
+	for (const learn of [-1, 60, 0.5, null, NaN, '6'])
+		expect(readSavedCounts({ ...counts, learn })).toBeNull();
+	expect(distribute(counts, NaN)).toEqual(counts);
+	expect(distribute(counts, 120)).toEqual({ ...counts, learn: 55 });
+	expect(Object.values(distribute(counts, 0)).reduce((sum, n) => sum + n, 0)).toBe(1);
+});
+
+test('coverage shows unique eligible pages and the right questions after skipping', () => {
+	const run = job('run', ['a', 'b', 'c']);
+	const pages = [
+		[2, 3, 3],
+		[3, 5],
+		[5, 9]
+	];
+	for (const [i, c] of run.candidates.entries()) c.sourcePageNumbers = pages[i];
+	run.production!.supportPages = { learn: [2, 3, 4], clinical: [3, 5], criticalThinking: [9] };
+	run.skippedCandidateIndexes = [2];
+	const rows = coverageRows({ job: run, candidates: run.candidates, reviews: [] });
+	expect(rows.map((r) => [r.page, r.indexes, r.kept])).toEqual([
+		[2, [0], 1],
+		[3, [0, 1], 2],
+		[4, [], 0],
+		[5, [1], 1],
+		[9, [], 0]
+	]);
+});
+
+test('review skips saved, selected and skipped items, wraps, and stays put after a failed skip', async () => {
+	const run = job('run', ['a', 'b', 'c', 'd', 'e']);
+	run.status = 'ready';
+	run.skippedCandidateIndexes = [1];
+	run.savedCandidateIndexes = [3];
+	const picks = new Set([2]);
+	expect(nextUndecided(run, picks, 0)).toBe(4);
+	expect(nextUndecided(run, picks, 4)).toBe(0);
+	const select = vi.fn(),
+		skip = vi.fn(async () => false),
+		jump = vi.fn();
+	await decideAndAdvance(run, picks, 0, 'skip', select, skip, jump);
+	expect(jump).not.toHaveBeenCalled();
+	expect(select).not.toHaveBeenCalled();
+	await decideAndAdvance(run, picks, 0, 'keep', select, skip, jump);
+	expect(select).toHaveBeenCalledWith(0);
+	expect(jump).toHaveBeenCalledWith(4);
+	await decideAndAdvance(run, picks, 4, 'skip', select, async () => true, jump);
+	expect(jump).toHaveBeenLastCalledWith(0);
+	expect(nextUndecided(run, new Set([2, 4]), 0)).toBeNull();
+});
+
+test('unflagged bulk selection excludes edits, pending checks, overlap and earlier decisions', () => {
+	const run = job('run', ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+	run.status = 'ready';
+	const pass = { checked: 7, suggestions: 0, flaggedIndexes: [1] };
+	run.production!.editorial = pass;
+	run.skippedCandidateIndexes = [2];
+	run.savedCandidateIndexes = [3];
+	run.candidates.forEach((q, i) => {
+		q.duplicateRisk = i === 4 ? 'medium' : 'low';
+		q.metadata.reviewMode = 'independent';
+		if (i === 5) q.metadata.curatorEditedAt = 1;
+	});
+	const reviews = run.candidates.map((_, i) => ({
+		candidateIndex: i,
+		verdict: 'accept' as const,
+		sourceSupport: 'strong' as const,
+		answerQuality: 'clear' as const,
+		reasons: [],
+		editorialNote: i === 6 ? 'Check claim' : undefined
+	}));
+	expect(unflaggedPicks(run, reviews)).toEqual([0]);
+	expect(unflaggedPicks(run, [])).toEqual([]);
+	pass.checked--;
+	expect(unflaggedPicks(run, reviews)).toEqual([]);
+	pass.checked++;
+	run.production!.coverageWarning = 'Review incomplete';
+	expect(unflaggedPicks(run, reviews)).toEqual([]);
+});

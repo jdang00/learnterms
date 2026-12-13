@@ -1,369 +1,253 @@
-import { retryConflict } from './retry';
-import { omit } from 'convex-helpers';
 import { v } from 'convex/values';
+import { omit } from 'convex-helpers';
 import { internal } from '../_generated/api';
-import { internalAction } from '../_generated/server';
-import { scoreDuplicateRisk } from './duplicates';
-import { selectedSourcePages } from './pageSelection';
-import { runAgentBatch } from './agent/batch';
-import { searchExemplars } from './exemplarBank';
-import { exemplarTiers, formatExemplar, type ExemplarSource } from './exemplars';
-import { callAgentTurn, callQualityModel, PRICING_DATE, QuestionProviderError } from './provider';
-import {
-	HARNESS_VERSION,
-	evidenceForObjective,
-	runQualityBatch,
-	selectDuplicateContext,
-	type QualityCaller,
-	type QualityCallResult,
-	type QualitySlot
-} from './quality';
-import { questionTypeLabel } from './questionTypes';
-import { captureTelemetry } from './runtime';
-import type { CandidateQuestion, GenerationContext } from './shared';
-import {
-	LEARN_DRAFTING_EFFORT,
-	liveWorkerTaskValidator,
-	questionStudioModelValidator
-} from './shared';
+import type { Id } from '../_generated/dataModel';
+import { internalAction, type ActionCtx } from '../_generated/server';
+import { scopeValidator } from './workflow';
+import { meteredCaller } from './accounting';
+import { planContrasts, sectionWindows, supportScope } from './contrastPlan';
+import { planChains } from './chains';
+import { planPaths } from './paths';
+import { coordinatePlan } from './setReview';
+import { findGaps } from './gapPlan';
+import { coverageText, runDuration, remainingCounts, attemptLimit } from './coverage';
+import { exactExcerpt } from './evidence';
+import { draftBatch } from './draftBatch';
 import { loadMarkdownPages, selectPages } from './sourceRetrieval';
-import { estimateQualityInputTokens, estimateTextTokens } from './tokenEstimate';
-import { runLeanBatch } from './lean';
-import { STAGE_MODELS, claudeModels } from '../aiModels';
+import { selectedSourcePages } from './pageSelection';
+import { clampTopic } from './planning';
+import { HARNESS_VERSION } from './quality';
+import { searchExemplars } from './exemplarBank';
+import { exemplarTiers } from './exemplars';
+import { retryConflict } from './retry';
+import { captureTelemetry } from './runtime';
+import type { CandidateQuestion, GenerationContext, GenerationJobSnapshot } from './shared';
 
-const CACHE_STAGGER_MS = 2500;
+const base = { jobId: v.id('questionStudioJobs'), clerkUserId: v.string() };
+async function load(
+	ctx: ActionCtx,
+	args: { jobId: Id<'questionStudioJobs'>; clerkUserId: string },
+	workerIndex: number
+) {
+	const { jobId, clerkUserId } = args;
+	const job: GenerationJobSnapshot | null = await ctx.runQuery(
+		internal.questionStudio.jobs.getGenerationJobInternal,
+		{ jobId }
+	);
+	if (!job?.production || !job.requestedCounts || job.status !== 'running' || job.dismissedAt)
+		return null;
+	const context: GenerationContext = await ctx.runQuery(
+		internal.questionStudio.context.getGenerationContext,
+		{ jobId, clerkUserId, moduleId: job.moduleId, documentId: job.documentId }
+	);
+	if (job.sourceIndexedAt !== context.document.metadata?.indexedAt)
+		throw Error('Source changed during this run.');
+	const pages = await loadMarkdownPages(context.document);
+	const avoid = [
+		...context.existingQuestions,
+		...(context.pendingCandidates ?? []),
+		...job.candidates
+	].map(coverageText);
+	const caller = meteredCaller(ctx, {
+		jobId,
+		clerkUserId,
+		deadline: job.createdAt + runDuration(job.requestedCount),
+		workerIndex
+	});
+	return {
+		job,
+		context,
+		pages,
+		avoid,
+		caller,
+		counts: job.requestedCounts,
+		focus: job.production.focus
+	};
+}
 
-export const generateCandidateWorker = internalAction({
+export const prepare = internalAction({
 	args: {
-		jobId: v.id('questionStudioJobs'),
-		documentId: v.id('contentLib'),
-		moduleId: v.id('module'),
-		clerkUserId: v.string(),
-		task: liveWorkerTaskValidator,
-		remainingTasks: v.optional(v.array(liveWorkerTaskValidator)),
-		workerIndex: v.number(),
-		workerTotal: v.number(),
-		workerStride: v.optional(v.number()),
-		model: questionStudioModelValidator,
-		focusNotes: v.optional(v.string()),
-		startPage: v.optional(v.number()),
-		endPage: v.optional(v.number())
+		...base,
+		scope: scopeValidator,
+		refresh: v.optional(v.boolean()),
+		early: v.optional(v.boolean())
 	},
-	handler: async (ctx, args) => {
-		const claimed = await retryConflict(() =>
-			ctx.runMutation(internal.questionStudio.jobs.claimWorker, {
-				jobId: args.jobId,
-				workerIndex: args.workerIndex
+	returns: v.null(),
+	handler: async (ctx, args): Promise<null> => {
+		const data = await load(ctx, args, args.refresh ? -3 : -1);
+		if (!data) return null;
+		const { job, pages, counts, context, caller, avoid, focus } = data;
+		const { scope, refresh } = args;
+		if (
+			refresh &&
+			(job.candidates.length >= job.requestedCount ||
+				!job.production ||
+				job.production.stopReason ||
+				job.production.rescanned ||
+				job.production.attempted >= attemptLimit(job.requestedCount) ||
+				job.createdAt + runDuration(job.requestedCount) < Date.now() + 30000)
+		)
+			return null;
+		if (args.early) {
+			const missing = remainingCounts(counts, job.candidates);
+			if (
+				!Object.entries(missing).some(
+					([type, n]) => n && !job.production?.reserve.some((r) => r.type === type)
+				)
+			)
+				return null;
+		}
+		const byPage = job.sourceMode === 'pages';
+		const selected = byPage
+			? selectedSourcePages(pages, job.selectedPageNumbers ?? [])
+			: selectPages(pages, scope.startPage, scope.endPage);
+		const selectedSet = new Set(selected.map((p) => p.pageNumber));
+		const topics = byPage
+			? undefined
+			: scope.topics
+					.filter((t) => t.pageNumbers.some((p) => selectedSet.has(p)))
+					.map((t, i) => clampTopic(t, selected, i));
+		const allowed = new Set(topics?.flatMap((t) => t.pageNumbers));
+		const scoped = byPage ? selected : selected.filter((p) => allowed.has(p.pageNumber));
+		const input = {
+			pages: scoped,
+			counts,
+			focus,
+			topics,
+			avoid: [...avoid, ...(context.reservedObjectives ?? [])]
+		};
+		if (refresh) {
+			const topicsCovered = job.candidates.flatMap((c) => c.sourcePageNumbers);
+			const remaining = remainingCounts(counts, job.candidates);
+			const gapInput = { ...input, counts: remaining };
+			const [links, gaps] = await Promise.all([
+				remaining.criticalThinking > 0 && job.requestedCount >= 8
+					? planPaths(gapInput, caller)
+					: [],
+				findGaps(gapInput, topicsCovered, caller)
+			]);
+			const objectives = await coordinatePlan([...links, ...gaps], input.avoid, caller);
+			await ctx.runMutation(internal.questionStudio.production.addGaps, {
+				jobId: job._id,
+				round: job.production!.round,
+				objectives
+			});
+			return null;
+		}
+		const [{ pool, warnings }, links, paths] = await Promise.all([
+			planContrasts(input, caller),
+			counts.criticalThinking >= 3 ? planChains(input, caller) : [],
+			planPaths(input, caller)
+		]);
+		const proposed = [...paths, ...links, ...pool];
+		const latest: { busy: boolean; avoid: string[] } | null = await retryConflict(() =>
+			ctx.runMutation(internal.questionStudio.production.reserveIdeas, {
+				jobId: job._id,
+				objectives: proposed
 			})
 		);
-		if (!claimed) return;
-		let candidates: CandidateQuestion[] = [];
-		let detail = '';
-		let failed = false;
-		const started = Date.now();
-		const verifiedLearn = claimed.deadlineAt !== undefined && args.task.questionType === 'learn';
-		// Lean is the default since the v34 eval; `reviewed` and the dev-only `agent` stay switchable.
-		const pipeline =
-			process.env.QUESTION_STUDIO_PIPELINE === 'agent' ||
-			process.env.QUESTION_STUDIO_PIPELINE === 'reviewed'
-				? process.env.QUESTION_STUDIO_PIPELINE
-				: 'lean';
-		const useAgent = pipeline === 'agent';
-		const agentModel = claudeModels.find((m) => m === process.env.QUESTION_STUDIO_AGENT_MODEL);
-		try {
-			const context = (await ctx.runQuery(internal.questionStudio.context.getGenerationContext, {
-				clerkUserId: args.clerkUserId,
-				documentId: args.documentId,
-				moduleId: args.moduleId
-			})) as GenerationContext;
-			if (claimed.sourceIndexedAt !== context.document.metadata?.indexedAt)
-				throw new Error('Source changed during this run; start again');
-			const allPages = await loadMarkdownPages(context.document);
-			const pages =
-				claimed.sourceMode === 'pages'
-					? selectedSourcePages(allPages, claimed.selectedPageNumbers ?? [])
-					: selectPages(allPages, args.startPage, args.endPage);
-			const slots: QualitySlot[] = (args.task.blueprints ?? []).map((blueprint) => {
-				const topic = args.task.topicAllocations.find(
-					(a) => a.topic.topicId === blueprint.topicId
-				)!.topic;
-				return {
-					slotId: blueprint.slotId,
-					topicId: topic.topicId,
-					topicTitle: topic.title,
-					objective: blueprint.targetObjective,
-					focusPreference: args.focusNotes || undefined,
-					questionType: blueprint.questionType,
-					evidence: evidenceForObjective(
-						pages,
-						topic.pageNumbers,
-						blueprint.targetObjective,
-						context.document.metadata?.originalFileName ?? context.document.title
+		if (!latest) return null;
+		const distinct = await coordinatePlan(proposed, latest.avoid, caller);
+		await ctx.runMutation(internal.questionStudio.production.installPlan, {
+			jobId: job._id,
+			objectives: [...distinct, ...sectionWindows(input, latest.busy)],
+			supportPages: supportScope(input),
+			warnings
+		});
+		return null;
+	}
+});
+
+export const generateCandidateWorker = internalAction({
+	args: { ...base, workerIndex: v.number(), companion: v.optional(v.number()) },
+	returns: v.null(),
+	handler: async (ctx, args): Promise<null> => {
+		// Two independent batches can share the same immutable page read. Each
+		// claims, reserves budget, settles usage and rechecks the live bank separately.
+		let snapshot: ReturnType<typeof load> | undefined;
+		const read = () => (snapshot ??= load(ctx, args, args.workerIndex));
+		const indexes =
+			args.companion === undefined ? [args.workerIndex] : [args.workerIndex, args.companion];
+		await Promise.all(indexes.map((i) => runBatch(ctx, args, i, read)));
+		return null;
+	}
+});
+
+async function runBatch(
+	ctx: ActionCtx,
+	args: { jobId: Id<'questionStudioJobs'>; clerkUserId: string },
+	workerIndex: number,
+	read: () => ReturnType<typeof load>
+) {
+	const { jobId } = args;
+	const claimed = await retryConflict(() =>
+		ctx.runMutation(internal.questionStudio.jobs.claimWorker, { jobId, workerIndex })
+	);
+	if (!claimed) return null;
+	const started = Date.now();
+	let candidates: CandidateQuestion[] = [];
+	let decisions: { topicId: string; fact: string }[] = [];
+	let failed = false;
+	let reasons: string[] = [];
+	let failures: { slotId: string; reasons: string[]; previous?: string }[] = [];
+	try {
+		const data = await read();
+		if (!data) return null;
+		const { job, pages, context, avoid, focus } = data;
+		const caller = meteredCaller(ctx, {
+			jobId,
+			clerkUserId: args.clerkUserId,
+			workerIndex,
+			deadline: job.createdAt + runDuration(job.requestedCount)
+		});
+		const batch = job.plan?.workerBatches[workerIndex];
+		if (!batch || !job.plan) throw Error('Missing assignment.');
+		const allocations = job.plan.topicAllocations.filter((a) => a.taskId === batch.taskId);
+		const prior = job.plan.topicAllocations
+			.filter((a) => {
+				const i = job.plan!.workerBatches.findIndex((b) => b.taskId === a.taskId);
+				return i < workerIndex && !job.completedWorkers?.includes(i);
+			})
+			.map((a) => a.notes);
+		const reserved = [...prior, ...(context.reservedObjectives ?? [])];
+		const result = await draftBatch(
+			{
+				allocations,
+				supportPages: batch.questionType
+					? job.production?.supportPages?.[batch.questionType]
+					: undefined,
+				pages,
+				noteFile: context.document.metadata?.originalFileName ?? context.document.title,
+				focus,
+				avoid,
+				reserved,
+				examples: (query) =>
+					searchExemplars(ctx, { ...query, tiers: exemplarTiers(query.questionType) }).catch(
+						() => []
 					)
-				};
-			});
-			// Curator exemplars from the human question bank; generation never waits on a failed lookup.
-			const exemplars: ExemplarSource = (query) =>
-				searchExemplars(ctx, { ...query, tiers: exemplarTiers(query.questionType) }).catch(
-					() => []
-				);
-			if (!useAgent) {
-				const shown: string[] = [];
-				for (const slot of slots) {
-					const found = await exemplars({
-						questionType: slot.questionType,
-						objective: slot.objective,
-						context: slot.evidence[0]?.text.slice(0, 600),
-						limit: 2,
-						exclude: shown
-					});
-					shown.push(...found.map((e) => e.id));
-					slot.examples = found.map(formatExemplar);
-				}
-			}
-			const key = process.env.ANTHROPIC_API_KEY!;
-			const remainingMs = () =>
-				claimed.deadlineAt ? Math.max(1, claimed.deadlineAt - Date.now() - 3000) : undefined;
-			/** Every model call reserves tokens first, then settles and records actual usage. */
-			const accounted = async <T extends QualityCallResult>(
-				meta: {
-					stage: string;
-					model?: string;
-					thinking: string;
-					estimatedInputTokens: number;
-					maxOutputTokens: number;
-				},
-				run: (timeoutMs: number | undefined) => Promise<T>
-			): Promise<T> => {
-				const current = await ctx.runQuery(internal.questionStudio.jobs.getGenerationJobInternal, {
-					jobId: args.jobId
-				});
-				if (!current || current.dismissedAt || current.status !== 'running')
-					throw new Error('Generation cancelled');
-				const allowance = meta.estimatedInputTokens + meta.maxOutputTokens;
-				const reservationStarted = Date.now();
-				while (true) {
-					const limited = await retryConflict(() =>
-						ctx.runMutation(internal.questionStudio.tokenBudget.reserveGenerationTokens, {
-							userId: args.clerkUserId,
-							allowance,
-							waitForCapacity: true
-						})
-					);
-					if (!limited) break;
-					if (
-						Date.now() - reservationStarted >= 6000 ||
-						(claimed.deadlineAt && Date.now() >= claimed.deadlineAt - 2000)
-					)
-						throw new Error('Question token budget is busy; try again shortly.');
-					await new Promise((resolve) =>
-						setTimeout(resolve, Math.min(1000, Math.max(100, limited.retryAfter)))
-					);
-				}
-				const reservationWaitMs = Date.now() - reservationStarted;
-				let response: QualityCallResult;
-				let result: T | undefined;
-				let providerError: unknown;
-				try {
-					result = await run(remainingMs());
-					response = result;
-				} catch (error) {
-					if (!(error instanceof QuestionProviderError)) throw error;
-					response = error.usage;
-					providerError = error;
-				}
-				// Like Anthropic's own input limits, cache reads don't count against the budget.
-				const budgetTokens =
-					response.inputTokens - (response.cachedInputTokens ?? 0) + response.outputTokens;
-				if (budgetTokens > 0) {
-					await retryConflict(() =>
-						ctx.runMutation(internal.questionStudio.tokenBudget.settleGenerationTokens, {
-							userId: args.clerkUserId,
-							allowance,
-							actualTokens: budgetTokens
-						})
-					);
-				}
-				await retryConflict(() =>
-					ctx.runMutation(internal.questionStudio.jobUpdates.recordGenerationUsage, {
-						jobId: args.jobId,
-						stage: meta.stage,
-						failed: !!providerError,
-						inputTokens: response.inputTokens,
-						outputTokens: response.outputTokens,
-						reasoningTokens: response.reasoningTokens,
-						cachedInputTokens: response.cachedInputTokens,
-						cacheWriteTokens: response.cacheWriteTokens,
-						costUsd: response.costUsd,
-						costEstimated: response.costEstimated,
-						latencyMs: response.latencyMs
-					})
-				);
-				const generationId =
-					response.responseId ?? `${args.jobId}:${args.workerIndex}:${meta.stage}`;
-				await captureTelemetry(ctx, {
-					event: '$ai_generation',
-					distinctId: args.clerkUserId,
-					properties: {
-						ai_trace_id: String(args.jobId),
-						ai_session_id: null,
-						ai_span_id: generationId,
-						ai_generation_id: generationId,
-						ai_parent_id: String(args.jobId),
-						ai_span_name: `Question Studio ${meta.stage}`,
-						ai_model: response.model,
-						requested_model: meta.model,
-						ai_provider: 'anthropic',
-						ai_service_tier: response.serviceTier,
-						requested_service_tier: 'standard',
-						ai_input_tokens: response.inputTokens,
-						ai_output_tokens: response.outputTokens,
-						ai_cache_read_input_tokens: response.cachedInputTokens ?? 0,
-						ai_cache_creation_input_tokens: response.cacheWriteTokens ?? 0,
-						ai_total_cost_usd: response.costUsd ?? null,
-						cost_estimated: response.costEstimated ?? false,
-						cost_unknown: response.costUsd === undefined,
-						pricing_date: PRICING_DATE,
-						reservation_wait_ms: reservationWaitMs,
-						estimated_input_tokens: meta.estimatedInputTokens,
-						reserved_tokens: allowance,
-						ai_latency: response.latencyMs / 1000,
-						ai_is_error: !!providerError,
-						ai_error: providerError instanceof Error ? providerError.message : null,
-						ai_http_status: response.httpStatus,
-						provider_request_id: response.requestId,
-						provider_response_id: response.responseId,
-						finish_reason: response.finishReason,
-						reasoning_tokens: response.reasoningTokens,
-						stage: meta.stage,
-						thinking: meta.thinking,
-						question_type: args.task.questionType,
-						pipeline,
-						harness_version: HARNESS_VERSION,
-						job_id: args.jobId,
-						worker_index: args.workerIndex
-					}
-				});
-				console.info(
-					'Question Studio model call',
-					JSON.stringify({
-						jobId: args.jobId,
-						worker: args.workerIndex,
-						stage: meta.stage,
-						requestId: response.requestId,
-						responseId: response.responseId,
-						latencyMs: response.latencyMs,
-						failed: !!providerError
-					})
-				);
-				if (providerError) throw providerError;
-				return result!;
-			};
-			const qualityCall: QualityCaller = async (request) => {
-				if (request.stage === 'repair') {
-					for (const failure of request.repairFailures ?? []) {
-						await ctx.runMutation(internal.questionStudio.jobUpdates.updateGenerationJob, {
-							jobId: args.jobId,
-							eventLabel: 'Repair requested',
-							eventDetail: `${failure.slotId}: ${failure.reasons.join(' ')}`
-						});
-					}
-				}
-				return accounted(
-					{
-						stage: request.stage,
-						model: request.model,
-						thinking: request.thinking,
-						estimatedInputTokens: estimateQualityInputTokens(request),
-						maxOutputTokens: request.maxOutputTokens
-					},
-					(timeoutMs) =>
-						callQualityModel(
-							{
-								...request,
-								timeoutMs,
-								metadata: {
-									job_id: String(args.jobId),
-									worker_index: String(args.workerIndex),
-									harness_version: HARNESS_VERSION,
-									question_type: args.task.questionType
-								}
-							},
-							key
-						)
-				);
-			};
-			const avoid = selectDuplicateContext(
-				slots,
-				context.existingQuestions,
-				args.task.reservedConcepts
-			);
-			// A cache entry is readable only once its first response begins, so parallel workers would
-			// all miss and each write the shared instruction prefix. Let worker 0 write it first.
-			if (pipeline === 'lean' && args.workerIndex > 0)
-				await new Promise((resolve) => setTimeout(resolve, CACHE_STAGGER_MS));
-			const result = useAgent
-				? await runAgentBatch(slots, {
-						turn: (request) =>
-							accounted(
-								{
-									stage: 'agent',
-									model: request.model,
-									thinking: request.effort,
-									estimatedInputTokens: estimateTextTokens(
-										request.system + JSON.stringify(request.messages)
-									),
-									maxOutputTokens: request.maxOutputTokens
-								},
-								(timeoutMs) => callAgentTurn({ ...request, timeoutMs }, key)
-							),
-						call: qualityCall,
-						sourcePages: pages,
-						avoid,
-						exemplars,
-						...(agentModel ? { stages: { draft: { model: agentModel } } } : {}),
-						// An agent turn takes about 5–10 seconds; leave room to finish and persist.
-						canContinue: () => !claimed.deadlineAt || Date.now() < claimed.deadlineAt - 12_000,
-						timeoutMs: remainingMs
-					})
-				: pipeline === 'lean'
-					? await runLeanBatch(
-							slots,
-							qualityCall,
-							// v34 eval winner: Opus drafts at medium effort and a Haiku blind solve gates, with no
-							// repair round (in v35 one cost more per good question). `editor` keeps a Sonnet
-							// draft plus one Opus edit.
-							process.env.QUESTION_STUDIO_LEAN_GATE === 'editor'
-								? {
-										gate: 'editor',
-										preCue: process.env.QUESTION_STUDIO_CUE_PROBE === 'on',
-										avoid
-									}
-								: {
-										gate: 'solve',
-										stages: { draft: { model: STAGE_MODELS.leanDraft, effort: 'medium' } },
-										avoid
-									}
-						)
-					: await runQualityBatch(slots, qualityCall, {
-							referenceLearn: verifiedLearn,
-							fastLearnReview: args.task.questionType === 'learn',
-							// A repair round (draft + review) takes about 20 seconds; skip it near the deadline.
-							canRepair: () => !claimed.deadlineAt || Date.now() < claimed.deadlineAt - 22_000,
-							// Off by default: in the v33 eval its repair lost more good questions than it saved.
-							cueProbe: process.env.QUESTION_STUDIO_CUE_PROBE === 'on',
-							...(verifiedLearn ? { draftingEffortOverride: LEARN_DRAFTING_EFFORT } : {}),
-							sourcePages: pages,
-							sessionId: `question-studio:${context.user._id}:${args.documentId}:${claimed.sourceIndexedAt}`,
-							avoid
-						});
-			failed =
-				result.accepted.length === 0 &&
-				result.rejected.some((r) =>
-					r.reasons.some((reason) => reason.startsWith('Provider or format failure:'))
-				);
-			candidates = result.accepted.map(({ slot, draft }) => ({
+			},
+			caller
+		);
+		decisions = result.accepted.flatMap((item) =>
+			item.decision ? [{ topicId: item.slot.topicId, fact: item.decision }] : []
+		);
+		failures = result.rejected;
+		reasons = result.rejected.map((r) => r.reasons.join(' '));
+		failed =
+			!result.accepted.length &&
+			reasons.some((reason) => reason.startsWith('Provider or format failure:'));
+		candidates = result.accepted.map(({ slot, draft, keyPassage, priority }) => {
+			const citations = draft.evidence.map(({ citationId, quote }) => ({
+				...omit(
+					slot.evidence.find((c) => c.citationId === citationId)!,
+					['text']
+				),
+				quote,
+				anchor: exactExcerpt(quote, keyPassage)
+			}));
+			return {
 				type: 'multiple_choice',
+				priority,
 				stem: draft.stem,
 				options: draft.options,
 				correctAnswers: [draft.options[draft.answerIndex]],
@@ -371,83 +255,48 @@ export const generateCandidateWorker = internalAction({
 				questionType: slot.questionType,
 				topicId: slot.topicId,
 				topicTitle: slot.topicTitle,
-				sourcePageNumbers: [
-					...new Set(
-						draft.evidence.map(
-							(e) => slot.evidence.find((c) => c.citationId === e.citationId)!.pageNumber
-						)
-					)
-				],
-				sourceCitations: draft.evidence.map((e) => {
-					const citation = omit(
-						slot.evidence.find((c) => c.citationId === e.citationId)!,
-						['text']
-					);
-					return { ...citation, quote: e.quote };
-				}),
+				objective: slot.objective,
+				sourcePageNumbers: [...new Set(citations.map((c) => c.pageNumber))].sort((a, b) => a - b),
+				sourceCitations: citations,
 				duplicateRisk: 'low',
 				similarQuestionIds: [],
 				metadata: {
-					// The models that actually served this worker, e.g. after a fallback or on the lean path.
 					model:
-						[...new Set(result.calls.flatMap((call) => (call.model ? [call.model] : [])))].join(
-							'+'
-						) || STAGE_MODELS.draft,
-					jobId: args.jobId,
+						[...new Set(result.calls.flatMap((c) => (c.model ? [c.model] : [])))].join('+') ||
+						job.model,
+					jobId,
 					harnessVersion: HARNESS_VERSION,
 					reviewMode: 'independent',
-					sourceDocumentId: args.documentId
+					sourceDocumentId: job.documentId
 				}
-			}));
-			candidates = candidates.filter(
-				(c) => scoreDuplicateRisk(c, context.existingQuestions).risk !== 'high'
-			);
-			detail = `${candidates.length}/${slots.length} passed evidence checks and independent automated review. ${result.corrections.length} corrected during review. ${result.rejected.length} withheld. ${result.rejected
-				.flatMap((r) => r.reasons)
-				.join(' ')
-				.slice(0, 320)}`;
-		} catch (error) {
-			failed = true;
-			detail = error instanceof Error ? error.message : 'Generation failed';
-		}
-		await ctx.runMutation(internal.questionStudio.jobUpdates.appendGenerationWorkerResult, {
-			jobId: args.jobId,
-			workerTotal: args.workerTotal,
-			workerIndex: args.workerIndex,
-			candidates,
-			rawReturnedCount: candidates.length,
-			eventLabel: failed ? 'Worker failed' : 'Worker complete',
-			eventDetail: `${questionTypeLabel(args.task.questionType)}: ${detail}`
+			};
 		});
-		await captureTelemetry(ctx, {
-			event: 'question_generation_worker_completed',
-			distinctId: args.clerkUserId,
-			properties: {
-				job_id: args.jobId,
-				requested_count: args.task.plannedCount,
-				question_type: args.task.questionType,
-				accepted_count: candidates.length,
-				failed,
-				latency_ms: Date.now() - started,
-				harness_version: HARNESS_VERSION
-			}
-		});
-		if (args.remainingTasks?.length) {
-			const [task, ...remainingTasks] = args.remainingTasks;
-			await ctx.scheduler.runAfter(0, internal.questionStudio.workers.generateCandidateWorker, {
-				...args,
-				task,
-				remainingTasks,
-				// Jobs queued before this change used two lanes.
-				workerIndex: args.workerIndex + (args.workerStride ?? 2)
-			});
-		}
-		await ctx.scheduler.runAfter(0, internal.questionStudio.review.reviewGenerationJob, {
-			jobId: args.jobId,
-			documentId: args.documentId,
-			moduleId: args.moduleId,
-			clerkUserId: args.clerkUserId,
-			workerTotal: args.workerTotal
-		});
+	} catch (error) {
+		failed = true;
+		reasons = [error instanceof Error ? error.message : 'Worker failed.'];
 	}
-});
+	await retryConflict(() =>
+		ctx.runMutation(internal.questionStudio.production.commitBatch, {
+			jobId,
+			workerIndex,
+			candidates,
+			decisions,
+			failures,
+			reasons,
+			failed
+		})
+	);
+	await captureTelemetry(ctx, {
+		event: 'question_generation_worker_completed',
+		distinctId: args.clerkUserId,
+		properties: {
+			job_id: jobId,
+			worker_index: workerIndex,
+			drafted_count: candidates.length,
+			failed,
+			latency_ms: Date.now() - started,
+			harness_version: HARNESS_VERSION
+		}
+	});
+	return null;
+}

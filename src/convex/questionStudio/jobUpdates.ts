@@ -36,7 +36,14 @@ export const updateGenerationJob = internalMutation({
 	},
 	handler: async (ctx, args) => {
 		const job = await ctx.db.get(args.jobId);
-		if (!job || job.dismissedAt || job.status === 'ready' || job.status === 'failed') return;
+		if (
+			!job ||
+			job.production ||
+			job.dismissedAt ||
+			job.status === 'ready' ||
+			job.status === 'failed'
+		)
+			return;
 		if (await expireIfDue(ctx, job)) return;
 		const now = Date.now();
 		let eventCount = job.eventCount ?? 0;
@@ -66,7 +73,7 @@ export const updateGenerationJob = internalMutation({
 			const existingRows = await ctx.db
 				.query('questionStudioJobCandidates')
 				.withIndex('by_jobId', (q) => q.eq('jobId', args.jobId))
-				.collect();
+				.take(MAX_GENERATED_QUESTIONS);
 			await Promise.all(existingRows.map((row) => ctx.db.delete(row._id)));
 			await Promise.all(
 				args.candidates.map((candidate, index) =>
@@ -86,7 +93,7 @@ export const updateGenerationJob = internalMutation({
 			const existingRows = await ctx.db
 				.query('questionStudioJobReviews')
 				.withIndex('by_jobId', (q) => q.eq('jobId', args.jobId))
-				.collect();
+				.take(MAX_GENERATED_QUESTIONS);
 			await Promise.all(existingRows.map((row) => ctx.db.delete(row._id)));
 			await Promise.all(
 				args.reviews.map((review) =>
@@ -181,6 +188,9 @@ export const recordGenerationUsage = internalMutation({
 	args: {
 		jobId: v.id('questionStudioJobs'),
 		stage: v.string(),
+		releaseUsd: v.optional(v.number()),
+		providerBlocked: v.optional(v.boolean()),
+		waitMs: v.optional(v.number()),
 		failed: v.optional(v.boolean()),
 		inputTokens: v.optional(v.number()),
 		outputTokens: v.optional(v.number()),
@@ -194,7 +204,7 @@ export const recordGenerationUsage = internalMutation({
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		const job = await ctx.db.get(args.jobId);
-		if (!job || job.dismissedAt) return null;
+		if (!job) return null;
 		const call = {
 			calls: 1,
 			failedCalls: args.failed ? 1 : 0,
@@ -206,6 +216,7 @@ export const recordGenerationUsage = internalMutation({
 			costUsd: args.costUsd ?? 0,
 			costKnownCalls: typeof args.costUsd === 'number' ? 1 : 0,
 			costEstimatedCalls: args.costEstimated ? 1 : 0,
+			waitMsTotal: args.waitMs ?? 0,
 			latencyMsTotal: args.latencyMs ?? 0
 		};
 		const previous = job.usage;
@@ -225,12 +236,23 @@ export const recordGenerationUsage = internalMutation({
 			costUsd: (previousStage?.costUsd ?? 0) + call.costUsd,
 			costKnownCalls: (previousStage?.costKnownCalls ?? 0) + call.costKnownCalls,
 			costEstimatedCalls: (previousStage?.costEstimatedCalls ?? 0) + call.costEstimatedCalls,
+			waitMsTotal: (previousStage?.waitMsTotal ?? 0) + call.waitMsTotal,
 			latencyMsTotal: (previousStage?.latencyMsTotal ?? 0) + call.latencyMsTotal
 		};
 		if (stageIndex >= 0) byStage[stageIndex] = mergedStage;
 		else byStage.push(mergedStage);
 		await ctx.db.patch(job._id, {
+			...(job.production && (args.releaseUsd || args.providerBlocked)
+				? {
+						production: {
+							...job.production,
+							stopReason: args.providerBlocked ? ('provider' as const) : job.production.stopReason,
+							reservedUsd: Math.max(0, job.production.reservedUsd - (args.releaseUsd ?? 0))
+						}
+					}
+				: {}),
 			usage: {
+				lastCallAt: Date.now(),
 				calls: (previous?.calls ?? 0) + call.calls,
 				failedCalls: (previous?.failedCalls ?? 0) + call.failedCalls,
 				inputTokens: (previous?.inputTokens ?? 0) + call.inputTokens,
@@ -241,6 +263,7 @@ export const recordGenerationUsage = internalMutation({
 				costUsd: (previous?.costUsd ?? 0) + call.costUsd,
 				costKnownCalls: (previous?.costKnownCalls ?? 0) + call.costKnownCalls,
 				costEstimatedCalls: (previous?.costEstimatedCalls ?? 0) + call.costEstimatedCalls,
+				waitMsTotal: (previous?.waitMsTotal ?? 0) + call.waitMsTotal,
 				latencyMsTotal: (previous?.latencyMsTotal ?? 0) + call.latencyMsTotal,
 				byStage
 			}
@@ -264,6 +287,7 @@ export const appendGenerationWorkerResult = internalMutation({
 		const job = await ctx.db.get(args.jobId);
 		if (
 			!job ||
+			job.production ||
 			job.dismissedAt ||
 			job.status === 'ready' ||
 			job.status === 'failed' ||

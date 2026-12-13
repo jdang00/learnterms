@@ -29,7 +29,7 @@ import {
 import type { SourceCitation, StoredMarkdownPage } from './shared';
 import { STAGE_MODELS, type ClaudeModel } from '../aiModels';
 
-export const HARNESS_VERSION = 'question-types-v36';
+export const HARNESS_VERSION = 'question-types-v37'; // Source-led workflow with independent solution and evidence review.
 export const thinkingLevels = ['low', 'medium', 'high'] as const;
 export type ThinkingLevel = (typeof thinkingLevels)[number];
 export type EvidenceChunk = SourceCitation & { text: string };
@@ -40,6 +40,7 @@ export type QualitySlot = {
 	objective: string;
 	questionType: QuestionType;
 	focusPreference?: string;
+	section?: boolean;
 	evidence: EvidenceChunk[];
 	/** Formatted curator exemplars for this slot's type and objective (structure only). */
 	examples?: string[];
@@ -54,12 +55,21 @@ export {
 } from './schemas';
 export type { QualityDraft, QualityReview } from './schemas';
 
-export function structuralIssues(draft: QualityDraft, slot: QualitySlot): string[] {
+export function structuralIssues(
+	draft: QualityDraft,
+	slot: QualitySlot,
+	verifiedClue?: string
+): string[] {
 	const issues: string[] = [];
 	if (draft.slotId !== slot.slotId) issues.push('Unknown or mismatched question slot.');
 	if (new Set(draft.options.map(normalizedEvidence)).size !== 4)
 		issues.push('Options must be distinct.');
-	if (!slot.evidence.length) issues.push('No source evidence is available.');
+	if (
+		!draft.evidence.length ||
+		draft.evidence.some((e) => !e.quote.trim()) ||
+		!slot.evidence.length
+	)
+		issues.push('No source evidence is available.');
 	for (const citation of draft.evidence) {
 		const chunk = slot.evidence.find((c) => c.citationId === citation.citationId);
 		if (!chunk || !normalizedEvidence(chunk.text).includes(normalizedEvidence(citation.quote)))
@@ -71,7 +81,11 @@ export function structuralIssues(draft: QualityDraft, slot: QualitySlot): string
 		issues.push('Remove source framing from student-facing text.');
 	if (hasAnswerLetterReference(draft.rationale))
 		issues.push('Explain answers by content, not option letters; answers are shuffled.');
-	return [...issues, ...itemWritingIssues(draft), ...typeIssues(draft.stem, slot.questionType)];
+	return [
+		...issues,
+		...itemWritingIssues(draft),
+		...typeIssues(draft.stem, slot.questionType, verifiedClue)
+	];
 }
 
 export function reviewPasses(draft: QualityDraft, review: QualityReview | undefined) {
@@ -87,10 +101,11 @@ export function reviewPasses(draft: QualityDraft, review: QualityReview | undefi
 }
 
 function scopedSlots(slots: QualitySlot[]) {
-	return slots.map(({ slotId, objective, focusPreference, evidence, examples }) => ({
+	return slots.map(({ slotId, objective, focusPreference, evidence, examples, section }) => ({
 		slotId,
 		objective,
 		...(focusPreference ? { focusPreference } : {}),
+		...(section ? { chooseDecision: true } : {}),
 		...(examples?.length ? { curatorExamples: examples } : {}),
 		evidence: evidence.map(({ citationId, text }) => ({ citationId, text }))
 	}));
@@ -98,39 +113,7 @@ function scopedSlots(slots: QualitySlot[]) {
 
 export type DuplicateContext = { existing?: string[]; reserved?: string[] };
 
-/** Rank existing questions for this batch; never let them crowd out reserved objectives. */
-export function selectDuplicateContext(
-	slots: QualitySlot[],
-	existing: Array<{ stem: string; topicTitle?: string }>,
-	reserved: string[] = []
-): DuplicateContext {
-	const terms = new Set(
-		slots.flatMap(
-			(slot) =>
-				`${slot.topicTitle} ${slot.objective} ${slot.evidence.map((chunk) => chunk.text).join(' ')}`
-					.toLowerCase()
-					.match(/[a-z0-9]{4,}/g) ?? []
-		)
-	);
-	return {
-		existing: existing
-			.map((question, index) => ({
-				stem: question.stem,
-				index,
-				score: [...terms].reduce(
-					(score, term) =>
-						score +
-						Number(`${question.topicTitle ?? ''} ${question.stem}`.toLowerCase().includes(term)),
-					0
-				)
-			}))
-			.filter((question) => question.score > 0)
-			.sort((a, b) => b.score - a.score || a.index - b.index)
-			.slice(0, 12)
-			.map((question) => question.stem),
-		reserved: [...new Set(reserved)]
-	};
-}
+export { selectDuplicateContext } from './duplicates';
 
 export function draftPrompt(slots: QualitySlot[], avoid: DuplicateContext = {}, repair?: unknown) {
 	return JSON.stringify({
@@ -161,7 +144,17 @@ export function reviewPrompt(
 }
 
 export type QualityCall = {
-	stage: 'draft' | 'review' | 'repair' | 'review_repair' | 'audit' | 'audit_repair' | 'probe';
+	stage:
+		| 'plan'
+		| 'grounding'
+		| 'coverage'
+		| 'draft'
+		| 'review'
+		| 'repair'
+		| 'review_repair'
+		| 'audit'
+		| 'audit_repair'
+		| 'probe';
 	system: string;
 	prompt: string;
 	schema: z.ZodType;

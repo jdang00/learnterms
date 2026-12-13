@@ -10,9 +10,9 @@ import type { QualityCall, QualityCallResult } from './quality';
 import { CLAUDE_HAIKU, STAGE_MODELS } from '../aiModels';
 import { SERVER_SIDE_FALLBACK_BETA } from './shared';
 
-// Standard API rates per million tokens, verified 2026-10-28. An estimate, not an invoice.
+// Standard API rates per million tokens, verified 2026-12-12. An estimate, not an invoice.
 // https://platform.claude.com/docs/en/about-claude/pricing
-export const PRICING_DATE = '2026-10-28';
+export const PRICING_DATE = '2026-12-12';
 type Rate = { input: number; output: number; cacheRead: number };
 const PRICES: Record<string, Rate & { above100k?: Rate }> = {
 	'claude-haiku-5-5': {
@@ -21,7 +21,7 @@ const PRICES: Record<string, Rate & { above100k?: Rate }> = {
 		cacheRead: 0.01,
 		above100k: { input: 0.5, output: 2.5, cacheRead: 0.05 }
 	},
-	'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 },
+	'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
 	'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
 	// Possible server-side fallback targets.
 	'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },

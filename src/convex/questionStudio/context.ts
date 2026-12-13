@@ -1,3 +1,5 @@
+import { moduleInventory } from './inventory';
+import { findUserByClerkId } from '../access';
 import { omit } from 'convex-helpers';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -11,13 +13,11 @@ export const getGenerationContext = internalQuery({
 	args: {
 		clerkUserId: v.string(),
 		documentId: v.id('contentLib'),
-		moduleId: v.id('module')
+		moduleId: v.id('module'),
+		jobId: v.optional(v.id('questionStudioJobs'))
 	},
 	handler: async (ctx, args) => {
-		const user = await ctx.db
-			.query('users')
-			.withIndex('by_clerkUserId', (q) => q.eq('clerkUserId', args.clerkUserId))
-			.first();
+		const user = await findUserByClerkId(ctx, args.clerkUserId);
 		if (!user) throw new Error('User not found');
 		if (!(user.role === 'dev' || user.role === 'admin' || user.role === 'curator')) {
 			throw new Error('Unauthorized');
@@ -45,31 +45,19 @@ export const getGenerationContext = internalQuery({
 			throw new Error('Unauthorized for this cohort');
 		}
 
-		const questions = await ctx.db
-			.query('question')
-			.withIndex('by_moduleId_order', (q) => q.eq('moduleId', args.moduleId))
-			.collect();
+		const { existingQuestions, pendingCandidates, reservedObjectives } = await moduleInventory(
+			ctx,
+			args
+		);
 
 		return {
 			user: { _id: user._id, role: user.role, cohortId: user.cohortId },
 			document,
 			module,
 			classDoc,
-			existingQuestions: questions.map((question) => ({
-				_id: question._id,
-				stem: question.stem,
-				options: question.options.map((option) => `${option.id}:${option.text}`),
-				correctAnswers: question.correctAnswers,
-				rationale: question.rationale ?? question.explanation,
-				status: question.status,
-				searchText: question.searchText,
-				sourceDocumentId: question.metadata.generation?.sourceDocumentId,
-				sourcePageNumbers: question.metadata.generation?.sourcePageNumbers,
-				sourceCitations: question.metadata.generation?.sourceCitations,
-				topicTitle: question.metadata.generation?.topicTitle,
-				questionType: question.metadata.generation?.questionType,
-				reasoningOrder: question.metadata.generation?.reasoningOrder
-			}))
+			existingQuestions,
+			pendingCandidates,
+			reservedObjectives
 		};
 	}
 });
@@ -80,10 +68,7 @@ export const getDocumentMappingContext = internalQuery({
 		documentId: v.id('contentLib')
 	},
 	handler: async (ctx, args) => {
-		const user = await ctx.db
-			.query('users')
-			.withIndex('by_clerkUserId', (q) => q.eq('clerkUserId', args.clerkUserId))
-			.first();
+		const user = await findUserByClerkId(ctx, args.clerkUserId);
 		if (!user) throw new Error('User not found');
 		if (!(user.role === 'dev' || user.role === 'admin' || user.role === 'curator')) {
 			throw new Error('Unauthorized');

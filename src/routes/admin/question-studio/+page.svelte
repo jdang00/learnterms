@@ -1,4 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import {
+		StudioReview,
+		readSavedCounts,
+		distribute
+	} from '#lib/admin/question-studio/questionStudioReview.svelte.js';
+	import { useStudioJob } from '#lib/admin/question-studio/useStudioJob.svelte.js';
+	import QuestionStudioOpenRuns from '#lib/admin/question-studio/QuestionStudioOpenRuns.svelte';
+	import { MAX_GENERATED_QUESTIONS as MAX_QUESTIONS } from '../../../convex/questionStudio/questionTypes';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -16,7 +25,6 @@
 		QuestionType,
 		TopicMapItem
 	} from '#lib/admin/question-studio/questionStudioTypes.js';
-	import { questionTypes } from '#lib/admin/question-studio/questionStudioTypes.js';
 	import type { Doc, Id } from '../../../convex/_generated/dataModel';
 	import { api } from '../../../convex/_generated/api';
 	import { useQuery, useConvexClient } from 'convex-svelte';
@@ -31,7 +39,7 @@
 	const clerk = useClerkContext();
 	const clerkUser = $derived(clerk.user);
 	const SELECTION_STORAGE_KEY = 'question-studio-selection';
-	const MAX_QUESTIONS = 30;
+
 	type SourceMode = 'topics' | 'pages';
 	// Pages is the default for curators who haven't picked a mode yet.
 	let sourceMode = $state<SourceMode>('pages');
@@ -47,20 +55,6 @@
 		moduleId: string;
 		counts?: Record<QuestionType, number>;
 	};
-
-	/** Last run's mix, so a curator who always asks for the same shape doesn't re-enter it. */
-	function readSavedCounts(saved: unknown): Record<QuestionType, number> | null {
-		if (!saved || typeof saved !== 'object') return null;
-		const raw = saved as Record<string, unknown>;
-		const next = { learn: 0, clinical: 0, criticalThinking: 0 } as Record<QuestionType, number>;
-		for (const type of questionTypes) {
-			const value = Math.floor(Number(raw[type]));
-			if (!Number.isFinite(value) || value < 0) return null;
-			next[type] = value;
-		}
-		const total = next.learn + next.clinical + next.criticalThinking;
-		return total > 0 && total <= MAX_QUESTIONS ? next : null;
-	}
 
 	let selectedSourceSummary = $state('');
 	let selectedDocumentId: Id<'contentLib'> | null = $state(null);
@@ -79,7 +73,8 @@
 	let topics = $state<TopicMapItem[]>([]);
 	let selectedTopicIds = $state<Set<string>>(new Set());
 	let candidates = $state<CandidateQuestion[]>([]);
-	let selectedCandidateIndexes = $state<Set<number>>(new Set());
+	const review = new StudioReview();
+	const selectedCandidateIndexes = $derived(review.selected);
 	let selectedCandidateIndex = $state<number | null>(null);
 	let counts = $state<Record<QuestionType, number>>({
 		learn: 10,
@@ -97,7 +92,6 @@
 	let restoredMixJobId = $state('');
 	let activeJobId: Id<'questionStudioJobs'> | null = $state(null);
 	let loadedGenerationJobId: Id<'questionStudioJobs'> | null = $state(null);
-	let loadedGenerationJobUpdatedAt = $state(0);
 	let savedSelection = $state<SavedStudioSelection | null>(null);
 	let restoredSelection = $state(false);
 	let resumingJobId: Id<'questionStudioJobs'> | null = $state(null);
@@ -146,11 +140,7 @@
 			: 'skip'
 	);
 
-	const currentGenerationJob = $derived(data.currentGenerationJob);
-
-	const activeJob = useQuery(api.questionStudio.jobs.getGenerationJob, () =>
-		activeJobId ? { jobId: activeJobId } : 'skip'
-	);
+	const activeJob = useStudioJob(() => activeJobId);
 
 	// Verdicts only exist once the reviewer has run; they drive the per-question quality panel.
 	const jobReviews = useQuery(api.questionStudio.jobs.getGenerationJobReviews, () =>
@@ -185,6 +175,7 @@
 			now
 		})
 	);
+	const skipped = $derived(new Set(activeJob.data?.skippedCandidateIndexes ?? []));
 	const savedIndexes = $derived(new Set(activeJob.data?.savedCandidateIndexes ?? []));
 	const selectedTopics = $derived(topics.filter((topic) => selectedTopicIds.has(topic.topicId)));
 	const totalRequested = $derived(counts.learn + counts.clinical + counts.criticalThinking);
@@ -194,21 +185,10 @@
 		hasStudioContext &&
 			(sourceMode === 'pages'
 				? selectedPageNumbers.length > 0 && sourceIndexedAt !== undefined
-				: selectedTopics.length > 0) &&
+				: selectedTopics.length > 0 && Boolean(savedTopicMap.data)) &&
 			totalRequested > 0 &&
 			totalRequested <= MAX_QUESTIONS
 	);
-	const canStartNewRun = $derived(
-		Boolean(
-			activeJob.data &&
-			activeJob.data.status !== 'queued' &&
-			activeJob.data.status !== 'running' &&
-			(candidates.length > 0 ||
-				activeJob.data.status === 'ready' ||
-				activeJob.data.status === 'failed')
-		)
-	);
-
 	const inRunMode = $derived(isGenerating || Boolean(activeJob.data));
 	const isReady = $derived(activeJob.data?.status === 'ready');
 	// Show the first draft the moment it lands so the reading pane fills while the run continues.
@@ -222,10 +202,12 @@
 		buildRunRows({ job: activeJob.data, candidates, reviews, savedIndexes })
 	);
 	const sourceTitle = $derived(
-		selectedSourceSummary
-			.split('\n')
-			.find((line) => line.startsWith('Document: '))
-			?.slice('Document: '.length) ?? ''
+		data.openRuns.data?.find((run) => run.jobId === activeJobId)?.source ??
+			selectedSourceSummary
+				.split('\n')
+				.find((line) => line.startsWith('Document: '))
+				?.slice('Document: '.length) ??
+			''
 	);
 
 	$effect(() => {
@@ -290,7 +272,6 @@
 			loadedTopicMapId = null;
 			activeJobId = null;
 			loadedGenerationJobId = null;
-			loadedGenerationJobUpdatedAt = 0;
 		}
 	});
 
@@ -300,7 +281,9 @@
 		const map = savedTopicMap.data;
 		if (!map || (map._id === loadedTopicMapId && map.updatedAt === loadedTopicMapUpdatedAt)) return;
 		topics = map.topics as TopicMapItem[];
-		selectedTopicIds = new Set(map.topics.map((topic) => topic.topicId));
+		selectedTopicIds = new Set(
+			activeJob.data?.production?.selectedTopicIds ?? map.topics.map((topic) => topic.topicId)
+		);
 		if (!activeJobId) resetGenerated();
 		lastThreadId = map.agentThreadId ?? '';
 		loadedTopicMapId = map._id;
@@ -309,18 +292,21 @@
 	});
 
 	$effect(() => {
-		const job = currentGenerationJob.data;
-		if (!job || activeJobId === job._id) return;
-		if (!allowServerResume && !activeJobId) return;
-		resumingJobId = job._id;
-		activeJobId = job._id;
+		const newest = data.openRuns.data?.[0];
+		if (!newest || activeJobId || !allowServerResume) return;
+		allowServerResume = false;
+		resumingJobId = newest.jobId;
+		activeJobId = newest.jobId;
 	});
 
 	$effect(() => {
 		const job = activeJob.data;
-		if (!job) return;
+		if (!job || job._id !== activeJobId) return;
 		if (restoredScopeJobId !== String(job._id)) {
 			sourceMode = job.sourceMode ?? 'topics';
+			guidanceNotes = job.production?.focus ?? '';
+			if (job.production?.selectedTopicIds)
+				selectedTopicIds = new Set(job.production.selectedTopicIds);
 			selectedPageNumbers = job.selectedPageNumbers ?? [];
 			sourceIndexedAt = job.sourceIndexedAt;
 			restoredScopeJobId = String(job._id);
@@ -348,27 +334,19 @@
 		if (job.status === 'queued' || job.status === 'running') {
 			isGenerating = true;
 		}
-		if (job.candidates && job.updatedAt !== loadedGenerationJobUpdatedAt) {
-			const previousCount = candidates.length;
-			const previousSelected = selectedCandidateIndexes;
-			const alreadySaved = new Set(job.savedCandidateIndexes ?? []);
+		untrack(() => {
 			const incoming = job.candidates as CandidateQuestion[];
+			if (job.production && selectedCandidateIndex !== null) {
+				const id = candidates[selectedCandidateIndex]?.topicId;
+				const index = incoming.findIndex((q) => q.topicId === id);
+				selectedCandidateIndex = index < 0 ? null : index;
+			}
 			candidates = incoming;
-			// New drafts arrive pre-selected; saved ones drop out of the selection for good.
-			selectedCandidateIndexes = new Set(
-				incoming
-					.map((_, index) =>
-						!alreadySaved.has(index) && (index >= previousCount || previousSelected.has(index))
-							? index
-							: -1
-					)
-					.filter((index) => index >= 0)
-			);
+			review.sync(job);
 			if (selectedCandidateIndex !== null && selectedCandidateIndex >= incoming.length) {
 				selectedCandidateIndex = null;
 			}
-			loadedGenerationJobUpdatedAt = job.updatedAt;
-		}
+		});
 		if (job.status === 'ready' && job._id !== loadedGenerationJobId) {
 			loadedGenerationJobId = job._id;
 			isGenerating = false;
@@ -401,11 +379,12 @@
 
 	function resetGenerated() {
 		candidates = [];
-		selectedCandidateIndexes = new Set();
+		review.reset();
+		restoredScopeJobId = '';
+		restoredMixJobId = '';
 		selectedCandidateIndex = null;
 		activeJobId = null;
 		loadedGenerationJobId = null;
-		loadedGenerationJobUpdatedAt = 0;
 		savedDraftsLink = null;
 	}
 
@@ -480,36 +459,11 @@
 	}
 
 	function setCount(type: QuestionType, value: number) {
+		if (!Number.isFinite(value)) return;
 		const others = totalRequested - counts[type];
 		const next = Math.max(0, Math.min(Math.floor(value), MAX_QUESTIONS - others));
 		counts = { ...counts, [type]: next };
 		saveStudioSelection();
-	}
-
-	// The headline number grows or shrinks the largest bucket, so the mix keeps its shape
-	// without the curator having to open it.
-	function distribute(current: Record<QuestionType, number>, target: number) {
-		const next = { ...current };
-		let total = next.learn + next.clinical + next.criticalThinking;
-		while (total < target) {
-			const type = questionTypes.reduce(
-				(best, candidate) => (next[candidate] > next[best] ? candidate : best),
-				'learn' as QuestionType
-			);
-			next[type] += 1;
-			total += 1;
-		}
-		while (total > target) {
-			const nonEmpty = questionTypes.filter((candidate) => next[candidate] > 0);
-			if (nonEmpty.length === 0) break;
-			const type = nonEmpty.reduce(
-				(best, candidate) => (next[candidate] > next[best] ? candidate : best),
-				nonEmpty[0]
-			);
-			next[type] -= 1;
-			total -= 1;
-		}
-		return next;
 	}
 
 	function setTotal(value: number) {
@@ -520,18 +474,11 @@
 	}
 
 	function toggleCandidate(index: number) {
-		if (isEditingCandidate || isSaving || savedIndexes.has(index)) return;
-		selectedCandidateIndexes = new Set(
-			selectedCandidateIndexes.has(index)
-				? [...selectedCandidateIndexes].filter((i) => i !== index)
-				: [...selectedCandidateIndexes, index]
-		);
+		if (isEditingCandidate || isSaving || skipped.has(index) || savedIndexes.has(index)) return;
+		review.toggle(index);
 	}
-
-	function selectAllCandidates(selected: boolean) {
-		selectedCandidateIndexes = selected
-			? new Set(candidates.map((_, index) => index).filter((index) => !savedIndexes.has(index)))
-			: new Set();
+	function selectAllCandidates(selected: boolean | number[]) {
+		review.set(Array.isArray(selected) ? selected : selected ? candidates.map((_, i) => i) : []);
 	}
 
 	function selectCandidate(index: number) {
@@ -554,7 +501,7 @@
 
 	async function generateCandidates() {
 		if (!selectedDocumentId || !selectedModuleId || !canGenerate) return;
-		allowServerResume = true;
+		allowServerResume = false;
 		isGenerating = true;
 		workflowError = '';
 		resetGenerated();
@@ -566,46 +513,80 @@
 				sourceMode,
 				selectedPageNumbers: sourceMode === 'pages' ? selectedPageNumbers : undefined,
 				sourceIndexedAt: sourceMode === 'pages' ? sourceIndexedAt : undefined,
-				counts
+				topicMap:
+					sourceMode === 'topics' && savedTopicMap.data
+						? { id: savedTopicMap.data._id, updatedAt: savedTopicMap.data.updatedAt }
+						: undefined,
+				counts,
+				launch: {
+					topics: sourceMode === 'pages' ? [] : selectedTopics,
+					focusNotes: guidanceNotes.trim() || undefined
+				}
 			});
 			activeJobId = jobId;
-			void client
-				.action(api.questionStudio.generation.generateCandidates, {
-					documentId: selectedDocumentId,
-					moduleId: selectedModuleId,
-					topics: sourceMode === 'pages' ? [] : selectedTopics,
-					counts,
-					focusNotes: guidanceNotes.trim() || undefined,
-					jobId
-				})
-				.catch((error) => {
-					workflowError = error instanceof Error ? error.message : 'Failed to generate questions';
-					isGenerating = false;
-				});
 		} catch (error) {
 			workflowError = error instanceof Error ? error.message : 'Failed to generate questions';
 			isGenerating = false;
 		}
 	}
 
-	async function startNewRun() {
+	function startNewRun() {
 		if (isEditingCandidate || isSaving) return;
 		allowServerResume = false;
 		isGenerating = false;
 		workflowError = '';
+		resetGenerated();
+	}
+	function planMissing() {
+		const job = activeJob.data;
+		if (!job?.requestedCounts) return;
+		counts = { ...job.requestedCounts };
+		for (const [index, c] of candidates.entries())
+			if (!skipped.has(index) && c.questionType)
+				counts[c.questionType] = Math.max(0, counts[c.questionType] - 1);
+		startNewRun();
+	}
+	function openRun(jobId: Id<'questionStudioJobs'>) {
+		startNewRun();
+		resumingJobId = jobId;
+		activeJobId = jobId;
+	}
+	async function toggleSkip(index: number) {
+		if (!activeJobId || isEditingCandidate || isSaving || !isReady) return false;
+		isSaving = true;
+		workflowError = '';
 		try {
-			await client.mutation(api.questionStudio.jobs.clearCurrentGenerationJob, {});
-			resetGenerated();
-			sourceMode = preferredSourceMode;
+			await client.mutation(api.questionStudio.saving.setSkipped, {
+				jobId: activeJobId,
+				candidateIndex: index,
+				skipped: !skipped.has(index),
+				expectedRevision: candidates[index].metadata.curatorRevision ?? 0
+			});
 		} catch (error) {
-			workflowError = error instanceof Error ? error.message : 'Failed to clear current run';
+			workflowError = error instanceof Error ? error.message : 'Cannot change this draft';
+			return false;
+		} finally {
+			isSaving = false;
 		}
 	}
-
-	async function saveSelected() {
+	async function closeRun() {
+		if (!activeJobId || isEditingCandidate || isSaving) return;
+		try {
+			await client.mutation(api.questionStudio.jobs.clearCurrentGenerationJob, {
+				jobId: activeJobId
+			});
+			review.set([]);
+			startNewRun();
+		} catch (error) {
+			workflowError = error instanceof Error ? error.message : 'Could not close run';
+		}
+	}
+	async function saveSelected(status: 'draft' | 'published', confirmedFlags?: number[]) {
 		if (isEditingCandidate || isSaving || !activeJobId || !isReady) return;
 		if (!selectedDocumentId || !selectedModuleId || selectedCandidateIndexes.size === 0) return;
-		const indexes = [...selectedCandidateIndexes].filter((index) => !savedIndexes.has(index));
+		const indexes = [...selectedCandidateIndexes].filter(
+			(index) => !savedIndexes.has(index) && !skipped.has(index)
+		);
 		if (indexes.length === 0) return;
 		isSaving = true;
 		const savedJobId = activeJobId;
@@ -618,7 +599,10 @@
 				documentId: selectedDocumentId,
 				jobId: activeJobId,
 				candidateIndexes: indexes,
-				status: 'published'
+				status,
+				confirmEditedEvidence: status === 'published',
+				confirmedFlags,
+				expectedRevisions: indexes.map((i) => candidates[i].metadata.curatorRevision ?? 0)
 			});
 			if (savedClassId && result.insertedIds.length)
 				savedDraftsLink = {
@@ -626,10 +610,7 @@
 					moduleId: String(savedModuleId),
 					query: `generationJob=${savedJobId}&review=${result.insertedIds[0]}`
 				};
-			// The run stays on screen; published questions stop being selectable.
-			selectedCandidateIndexes = new Set(
-				[...selectedCandidateIndexes].filter((index) => !indexes.includes(index))
-			);
+			review.set([...selectedCandidateIndexes].filter((i) => !indexes.includes(i)));
 		} catch (error) {
 			workflowError = error instanceof Error ? error.message : 'Failed to save questions';
 		} finally {
@@ -693,7 +674,8 @@
 			{counts}
 			topicsSelected={selectedTopics.length}
 			topicsTotal={topics.length}
-			canStartNewRun={canStartNewRun && !isEditingCandidate && !isSaving}
+			canStartNewRun={Boolean(activeJob.data) && !isEditingCandidate && !isSaving}
+			onCloseRun={closeRun}
 			{unsavedCount}
 			onStartNewRun={startNewRun}
 		/>
@@ -739,8 +721,10 @@
 					onEditingChange={(value) => (isEditingCandidate = value)}
 					onSelectCandidate={selectCandidate}
 					onToggleCandidate={toggleCandidate}
+					onSkip={isReady && activeJob.data?.production ? toggleSkip : undefined}
 					onSelectAllCandidates={selectAllCandidates}
 					onSaveSelected={saveSelected}
+					onFill={planMissing}
 					onStartNewRun={startNewRun}
 					onNavigateCandidate={navigateCandidate}
 				/>
@@ -773,6 +757,7 @@
 							</div>
 						{/if}
 
+						<QuestionStudioOpenRuns runs={data.openRuns.data ?? []} onOpen={openRun} />
 						<QuestionStudioSetupCard
 							cohortId={convexUser.data?.cohortId as Id<'cohort'> | null | undefined}
 							cohortLoading={convexUser.isLoading}
@@ -822,6 +807,7 @@
 
 <div class="lg:hidden">
 	<QuestionStudioCandidateModal
+		{isSaving}
 		job={activeJob.data}
 		{reviews}
 		{savedIndexes}
@@ -832,6 +818,7 @@
 		{selectedCandidateIndexes}
 		bind:selectedCandidateIndex
 		onToggleCandidate={toggleCandidate}
+		onSkip={isReady && activeJob.data?.production ? toggleSkip : undefined}
 		onNavigateCandidate={navigateCandidate}
 	/>
 </div>

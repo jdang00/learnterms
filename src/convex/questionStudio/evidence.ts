@@ -1,4 +1,5 @@
 import type { EvidenceChunk, QualityCall, QualitySlot } from './quality';
+import type { QualityDraft } from './quality';
 import type { StoredMarkdownPage } from './shared';
 
 export function normalizedEvidence(text: string) {
@@ -11,6 +12,78 @@ export function normalizedEvidence(text: string) {
 		.toLowerCase();
 }
 
+// Highlight only original text. A solver's line wrapping, casing or typography may differ.
+export function exactExcerpt(quote: string, key: string) {
+	const words = key.trim().split(/\s+/);
+	if (key.length > 360 || !words[0]) return;
+	const pattern = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+	return quote.match(new RegExp(pattern, 'iu'))?.[0];
+}
+
+function pageChunks(pages: StoredMarkdownPage[], noteFile: string): EvidenceChunk[] {
+	return pages.flatMap((page) =>
+		(page.text.match(/[\s\S]{1,2200}/g) ?? []).map((text, chunkIndex) => ({
+			citationId: 'p' + page.pageNumber + 'c' + chunkIndex,
+			pageNumber: page.pageNumber,
+			noteFile,
+			chunkTitle: 'Page ' + page.pageNumber + ', excerpt ' + (chunkIndex + 1),
+			chunkIndex,
+			text
+		}))
+	);
+}
+
+const stop = new Set(
+	'which what these this than most more some with patient reports from they have about that when such only been shows after each following best both could would should with without'.split(
+		' '
+	)
+);
+const terms = (s: string) =>
+	new Set(
+		(
+			s
+				.normalize('NFKC')
+				.toLowerCase()
+				.match(/[\p{L}\p{N}]{3,}/gu) ?? []
+		).filter((w) => !stop.has(w))
+	);
+
+/** Find evidence for alternatives before solving. Use all options equally and leave
+ * out the proposed key, rationale, objective and exemplars. */
+export function supportingExcerpts(
+	draft: Pick<QualityDraft, 'options' | 'stem' | 'evidence'>,
+	slot: QualitySlot,
+	scope?: StoredMarkdownPage[]
+) {
+	const seen = new Set(draft.evidence.map((e) => e.citationId));
+	const chunks = scope ? pageChunks(scope, slot.evidence[0]?.noteFile ?? '') : slot.evidence;
+	const choices = draft.options.map(terms),
+		stem = terms(draft.stem);
+	const ranked = chunks
+		.filter((c) => !seen.has(c.citationId))
+		.map((chunk) => {
+			const words = terms(chunk.text);
+			const hits = (set: Set<string>) => [...set].filter((w) => words.has(w)).length;
+			const matched = choices.map((s) => hits(s) / Math.max(s.size, 1));
+			const score =
+				Math.max(...matched) * 4 +
+				matched.reduce((a, b) => a + b, 0) +
+				Math.min(3, hits(stem)) * 0.4;
+			return { chunk, score };
+		})
+		.filter((x) => x.score >= 2)
+		.sort((a, b) => b.score - a.score || a.chunk.pageNumber - b.chunk.pageNumber);
+	const picked: EvidenceChunk[] = [];
+	let size = 0;
+	for (const { chunk } of ranked) {
+		if (size + chunk.text.length > 3500) continue;
+		picked.push(chunk);
+		size += chunk.text.length;
+		if (picked.length === 5) break;
+	}
+	return picked;
+}
+
 /** Preserve page boundaries and associate every citation with the text the model actually sees. */
 export function evidenceForObjective(
 	pages: StoredMarkdownPage[],
@@ -21,20 +94,10 @@ export function evidenceForObjective(
 ): EvidenceChunk[] {
 	const allowed = new Set(pageNumbers);
 	const terms = new Set(objective.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
-	const chunks = pages
-		.filter((p) => allowed.has(p.pageNumber))
-		.flatMap((page) => {
-			// Bounded chunks retain all text, including single long paragraphs. No front-of-document clipping.
-			const parts = page.text.match(/[\s\S]{1,2200}/g) ?? [];
-			return parts.map((text, chunkIndex) => ({
-				citationId: `p${page.pageNumber}c${chunkIndex}`,
-				pageNumber: page.pageNumber,
-				noteFile,
-				chunkTitle: `Page ${page.pageNumber}, excerpt ${chunkIndex + 1}`,
-				chunkIndex,
-				text
-			}));
-		});
+	const chunks = pageChunks(
+		pages.filter((p) => allowed.has(p.pageNumber)),
+		noteFile
+	);
 	const score = (c: EvidenceChunk) =>
 		[...terms].reduce((s, t) => s + Number(c.text.toLowerCase().includes(t)), 0);
 	const ranked = [...chunks].sort(

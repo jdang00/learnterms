@@ -1,3 +1,4 @@
+import { syncManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
@@ -25,7 +26,7 @@ async function insertCopy(ctx: MutationCtx, original: Doc<'question'>, order: nu
 			? normalizeMatchingCorrectAnswers(original.correctAnswers || [], optionsWithIds, legacyIdMap)
 			: normalizeStandardCorrectAnswers(original.correctAnswers || [], optionsWithIds, legacyIdMap);
 	const rationale = getRationale(original);
-	return await ctx.db.insert('question', {
+	const id = await ctx.db.insert('question', {
 		moduleId: original.moduleId,
 		type: original.type,
 		stem: original.stem,
@@ -53,6 +54,9 @@ async function insertCopy(ctx: MutationCtx, original: Doc<'question'>, order: nu
 			metadata: original.metadata
 		})
 	});
+	if (original.metadata.source || original.metadata.sources?.length)
+		await syncManualLinks(ctx, id, original.metadata);
+	return id;
 }
 
 async function duplicateInto(

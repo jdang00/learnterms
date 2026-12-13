@@ -1,3 +1,4 @@
+import { forgetManualLinks } from './questions/documentLinks';
 import { requireClassAccess, requireCohortAccess, requireCohortStaff } from './access';
 import { internal } from './_generated/api';
 import { authQuery, authAdminMutation } from './authQueries';
@@ -231,6 +232,7 @@ export const deleteClass = authAdminMutation({
 				.collect();
 
 			for (const question of questions) {
+				await forgetManualLinks(ctx, question);
 				await ctx.db.delete(question._id);
 				await ctx.scheduler.runAfter(0, internal.questionNotes.deleteForQuestion, {
 					questionId: question._id

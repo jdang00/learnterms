@@ -1,4 +1,5 @@
 // CLI tools for agents that cite course documents on questions (`bunx convex run questions/sourceTools:<fn>`).
+import { syncManualLinks } from './documentLinks';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Doc, Id } from '../_generated/dataModel';
@@ -166,8 +167,10 @@ export const citeQuestionSources = internalMutation({
 			...current,
 			...incoming
 		]);
+		const metadata = withManualSources(question.metadata, validated);
+		await syncManualLinks(ctx, questionId, metadata);
 		await ctx.db.patch(questionId, {
-			metadata: withManualSources(question.metadata, validated),
+			metadata,
 			updatedAt: Date.now()
 		});
 		return validated;
