@@ -1,6 +1,8 @@
-# Question Studio: 15 Learn questions: quality and latency benchmarks
+# Question Studio quality and latency benchmarks
 
-**Superseded implementation:** see the [September 20 architecture and model sweep](2026-09-20-architecture-sweep/README.md) for the current medium-effort, two-question, independently reviewed Learn path. The high-effort single-call description and results below are historical.
+Start with the [December course-scale evaluation](2026-12-scale/README.md) for the current Claude workflow, curator findings, measurements, operating guide and rollout checks. The [September 20 architecture sweep](2026-09-20-architecture-sweep/README.md) covered a previous Learn path.
+
+## Historical benchmark of 15 Learn questions
 
 Development only: `rightful-crane-34`. No benchmark questions were saved to the module or published. OpenRouter credentials and unrelated OpenRouter integrations remain unchanged.
 
