@@ -3,6 +3,7 @@ import { getRouteSeo, SITE_ORIGIN } from '#lib/seo.js';
 import { withClerkHandler } from 'svelte-clerk/server';
 import { redirect } from '@sveltejs/kit';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
+import { adminSignIn } from '#lib/server/adminSignIn.js';
 import { authenticatedConvexClient } from '#lib/server/convex.js';
 import { withServerConvexToken } from 'convex-svelte/sveltekit/server';
 import { convexLoadHydration } from 'convex-svelte/sveltekit/server/hydration';
@@ -27,7 +28,7 @@ const protectAdmin: Handle = async ({ event, resolve }) => {
 	const url = new URL(event.request.url);
 	if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
 		const { userId } = event.locals.auth();
-		if (!userId) throw redirect(307, '/sign-in');
+		if (!userId) throw redirect(307, adminSignIn(url));
 
 		try {
 			const client = authenticatedConvexClient(event.locals);
