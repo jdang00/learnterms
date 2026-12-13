@@ -4,7 +4,7 @@ import { solverChoices, optionIds } from './solution';
 import { cleanPlainText } from './text';
 import type { QualityCaller } from './quality';
 import { draftSchema } from './schemas';
-import { itemWritingIssues } from './checks';
+import { itemWritingIssues, wordingConcern } from './checks';
 import { verifyRevisions } from './explanationProof';
 import { hasSourceFraming, hasAnswerLetterReference } from './presentation';
 import type { CandidateQuestion } from './shared';
@@ -90,6 +90,9 @@ export async function inspectDrafts(
 				issue: 'answer',
 				note: 'The final editor did not confirm a unique supported answer.'
 			};
+		const caution = wordingConcern(q);
+		if (caution && entry.sourceComplete && entry.verdict === 'keep')
+			return { id: q.topicId, ...caution };
 		const issue = !entry.sourceComplete
 			? 'unsupported'
 			: entry.verdict === 'reject' || !entry.highYield
@@ -132,6 +135,7 @@ export async function checkedSuggestions(
 		if (
 			!q ||
 			revision === q.rationale ||
+			wordingConcern({ ...q, rationale: revision }) ||
 			hasAnswerLetterReference(revision) ||
 			hasSourceFraming(revision)
 		)

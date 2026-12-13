@@ -1,4 +1,5 @@
 import { authCuratorMutation } from '../authQueries';
+import { reviewFlags } from './checks';
 import { candidateRows, moduleInventory } from './inventory';
 import { v } from 'convex/values';
 import { internal } from '../_generated/api';
@@ -178,7 +179,8 @@ export const saveSelectedCandidates = mutation({
 			throw Error('Confirm the current selection before publishing.');
 		if (
 			args.status === 'published' &&
-			stored.production?.editorial?.flaggedIndexes.some(
+			stored.production &&
+			reviewFlags(job.candidates, stored.production.editorial?.flaggedIndexes).some(
 				(i) => args.candidateIndexes.includes(i) && !args.confirmedFlags?.includes(i)
 			)
 		)

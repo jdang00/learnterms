@@ -47,7 +47,7 @@
 	variant={selectedDocumentId ? 'soft' : 'dash'}
 	tone="neutral"
 	size="lg"
-	class="mx-1.5 max-w-full gap-2 px-5 align-middle font-medium"
+	class="mx-1.5 max-w-[calc(100%_-_0.75rem)] gap-2 px-5 align-middle font-medium"
 	disabled={!cohortId || cohortLoading}
 	tooltip={selectedDocumentId ? 'Change document' : undefined}
 	onclick={() => (open = true)}

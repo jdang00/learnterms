@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Id } from '../src/convex/_generated/dataModel';
+import { reviewFlags, wordingConcern } from '../src/convex/questionStudio/checks';
 import { STAGE_MODELS } from '../src/convex/aiModels';
 import {
 	inspectDrafts,
@@ -261,4 +262,59 @@ test('proof can use the full server excerpt even when a generated quotation woul
 		response({ decisions: [decision] })
 	);
 	expect(result.get(item.topicId)).toEqual(replacement);
+});
+
+test('recommendations respect the strength of the deciding passage even when a reader approves', async () => {
+	const caution = {
+		...item,
+		stem: 'Which measurement is indicated for this pattern?',
+		sourceCitations: [
+			{
+				...item.sourceCitations![0],
+				quote: 'This test may be considered. A repeat visit is required.',
+				anchor: 'This test may be considered.'
+			}
+		]
+	};
+	expect(wordingConcern(caution)?.issue).toBe('unsupported');
+	expect(
+		wordingConcern({ ...caution, stem: 'Which measurement may be indicated for this pattern?' })
+	).toBeUndefined();
+	expect(
+		wordingConcern({
+			...caution,
+			sourceCitations: [{ ...caution.sourceCitations[0], anchor: 'A repeat visit is required.' }]
+		})
+	).toBeUndefined();
+	const label = solverChoices(caution).find((o) => o.text === '2 D')!.id;
+	const keep = {
+		...audit,
+		bestAnswer: label,
+		acceptableAnswers: [label],
+		rationaleTeaches: true,
+		verdict: 'keep'
+	};
+	const [result] = await inspectDrafts([caution], async () => response({ checks: [keep] }));
+	expect(result.issue).toBe('unsupported');
+	expect(result.replacement).toBeUndefined();
+});
+
+test('broad options, attribution shortcuts and appearance in the bank require review', () => {
+	const bundle = {
+		...item,
+		options: ['Multiple screening tests', 'Pressure', 'Pupil size', 'Acuity'],
+		correctAnswers: ['Multiple screening tests']
+	};
+	expect(wordingConcern(bundle)?.issue).toBe('choices');
+	expect(
+		wordingConcern({
+			...bundle,
+			options: [...bundle.options.slice(0, 3), 'A comprehensive evaluation']
+		})
+	).toBeUndefined();
+	const indirect = { ...item, rationale: 'This is listed among the shorter focal lengths.' };
+	expect(wordingConcern(indirect)?.issue).toBe('wording');
+	expect(
+		reviewFlags([item, bundle, indirect, { ...item, duplicateRisk: 'medium' }, item], [2, 4])
+	).toEqual([1, 2, 3, 4]);
 });

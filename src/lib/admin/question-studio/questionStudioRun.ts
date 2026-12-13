@@ -1,3 +1,4 @@
+import { wordingConcern } from '../../../convex/questionStudio/checks';
 import { questionTypes } from './questionStudioTypes';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '../../../convex/_generated/api';
@@ -184,8 +185,9 @@ export function candidateConcern(candidate: CandidateQuestion, review?: Candidat
 			: candidate.duplicateRisk === 'medium'
 				? 'Check for overlap with an existing question or open draft.'
 				: '';
-	if (review?.editorialNote || overlap)
-		return [review?.editorialNote, overlap].filter(Boolean).join(' ');
+	const caution = wordingConcern(candidate)?.note;
+	const notices = [...new Set([review?.editorialNote, caution, overlap].filter(Boolean))];
+	if (notices.length) return notices.join(' ');
 	if (review?.sourceSupport === 'weak')
 		return review.reasons[0] ?? 'The document only weakly supports this question.';
 	if (review?.answerQuality === 'ambiguous')

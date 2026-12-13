@@ -1,14 +1,12 @@
+import type { CandidateQuestion } from './shared';
+import { HTML_TAG } from './text';
 /** Deterministic item-writing checks. Failures go back to the model through the repair or
  * replacement loop, so they cost a retry rather than a curator's time. */
 
 type Item = { stem: string; options: string[]; answerIndex: number; rationale: string };
 
 const plain = (text: string) =>
-	text
-		.normalize('NFKC')
-		.replace(/<[^>]*>/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
+	text.normalize('NFKC').replace(HTML_TAG, ' ').replace(/\s+/g, ' ').trim();
 const wordCount = (text: string) => plain(text).split(' ').filter(Boolean).length;
 
 /** Writer and reviewer vocabulary that should never reach students. */
@@ -183,4 +181,43 @@ export function itemWritingIssues(item: Item): string[] {
 			`Rationale is ${words} words; state the rule, apply it, and explain the closest alternative in about 30–60 words.`
 		);
 	return issues;
+}
+
+const tentative =
+	/\b(?:(?:may|might|could|can) be (?:considered|useful|helpful|indicated|an option)|consider(?:ation of)?)\b/i;
+const firm =
+	/\b(?:(?:is|are) (?:specifically )?(?:indicated|required|recommended|mandatory|necessary|preferred)|must (?:be |undergo|receive)|should (?:be (?:ordered|given|prescribed)|undergo|receive))\b/i;
+const bundle =
+	/\b(?:broad|multiple|combined|comprehensive|multi[- ]?test|full|battery of|panel of)(?: [\w-]+){0,2} (?:tests?|testing|panels?|work[- ]?up|assessment|screening|investigations?|evaluation)\b/i;
+
+/** An advisory for the editor. A cue alone cannot prove that a claim is false. */
+export function wordingConcern(c: CandidateQuestion) {
+	const anchors = c.sourceCitations?.map((s) => s.anchor ?? '').filter(Boolean) ?? [];
+	const text = plain([c.stem, c.rationale, c.correctAnswers?.[0]].join(' '));
+	if (anchors.some((anchor) => tentative.test(anchor) && !firm.test(anchor)) && firm.test(text))
+		return {
+			issue: 'unsupported',
+			note: 'The highlighted text gives a possibility. Check whether the question turns it into a recommendation or requirement.'
+		} as const;
+	const key = c.correctAnswers?.[0];
+	if (key && bundle.test(key) && !c.options.some((o) => o !== key && bundle.test(o)))
+		return {
+			issue: 'choices',
+			note: 'The key groups several tests or actions. Check that the other options are comparable and the text supports that whole group.'
+		} as const;
+	if (/\blisted (?:as|among|for|under|with|in)\b/i.test(text))
+		return {
+			issue: 'wording',
+			note: 'Explain the relationship directly. Check that the rationale does more than say where an answer was listed.'
+		} as const;
+}
+
+/** Re-evaluate the current text also on older open runs and after a curator edit. */
+export function reviewFlags(items: CandidateQuestion[], flagged: number[] = []) {
+	const indexes = new Set(flagged);
+	items.forEach((c, i) => {
+		if (c.duplicateRisk === 'medium' || c.duplicateRisk === 'high' || wordingConcern(c))
+			indexes.add(i);
+	});
+	return [...indexes].sort((a, b) => a - b);
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { wordingConcern } from '../../../convex/questionStudio/checks';
 	import QuestionStudioRelated from './QuestionStudioRelated.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -33,7 +34,10 @@
 				: [
 						review &&
 							{
-								strong: 'The source check passed on the original draft.',
+								strong:
+									wordingConcern(candidate)?.issue === 'unsupported'
+										? 'Check the strength of the claim against the highlighted text.'
+										: 'The source check passed on the original draft.',
 								partial: 'Check the flagged claim against the cited text.',
 								weak: 'Weakly supported by the document.'
 							}[review.sourceSupport],

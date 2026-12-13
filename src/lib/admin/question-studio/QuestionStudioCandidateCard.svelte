@@ -38,26 +38,26 @@
 	const verdictShort = $derived(
 		candidate.metadata.curatorEditedAt
 			? 'edited'
-			: review?.verdict === 'accept'
-				? 'checked'
-				: review?.verdict === 'revise'
-					? review.editorialNote
-						? 'flagged'
-						: 'revised'
-					: 'cut'
+			: concern
+				? 'flagged'
+				: review?.verdict === 'accept'
+					? 'checked'
+					: review?.verdict === 'revise'
+						? 'revised'
+						: 'cut'
 	);
 	const verdictTitle = $derived(
 		candidate.metadata.reviewMode === 'local'
 			? 'Local evidence and structure checks only; review correctness before publishing.'
 			: review
-				? (review.editorialNote ??
-					`Source support: ${review.sourceSupport}, answer: ${review.answerQuality}`)
+				? concern || `Source support: ${review.sourceSupport}, answer: ${review.answerQuality}`
 				: ''
 	);
 </script>
 
 <div
 	role="button"
+	aria-current={isActive ? 'true' : undefined}
 	tabindex="0"
 	class="cursor-pointer rounded-2xl px-3 py-2.5 transition-all
 		{isActive
@@ -65,7 +65,15 @@
 		: 'border border-border/60 bg-background hover:border-border hover:bg-muted/40'}
 		{isSaved || isSkipped ? 'opacity-70' : ''}"
 	onclick={onSelect}
-	onkeydown={(e) => e.key === 'Enter' && onSelect()}
+	onkeydown={(event) => {
+		if (event.target !== event.currentTarget) return;
+		if (event.key === 'Enter') onSelect();
+		if (event.key === ' ') {
+			event.preventDefault();
+			event.stopPropagation();
+			if (!isSaved && !isSkipped) onToggleInclude();
+		}
+	}}
 >
 	<div class="flex items-start gap-3">
 		{#if isSaved}

@@ -8,6 +8,7 @@
 	} from '#lib/admin/question-studio/questionStudioReview.svelte.js';
 	import { useStudioJob } from '#lib/admin/question-studio/useStudioJob.svelte.js';
 	import QuestionStudioOpenRuns from '#lib/admin/question-studio/QuestionStudioOpenRuns.svelte';
+	import { remainingCounts } from '../../../convex/questionStudio/coverage';
 	import { MAX_GENERATED_QUESTIONS as MAX_QUESTIONS } from '../../../convex/questionStudio/questionTypes';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -93,10 +94,8 @@
 	);
 	let savedDraftsLink = $state<{ classId: string; moduleId: string; query: string } | null>(null);
 	let isEditingCandidate = $state(false);
-	let lastThreadId = $state('');
 	let loadedTopicMapId: Id<'questionStudioTopicMaps'> | null = $state(null);
 	let loadedTopicMapUpdatedAt = $state(0);
-	let restoredMixJobId = $state('');
 	let activeJobId: Id<'questionStudioJobs'> | null = $state(untrack(() => data.initialRunId));
 	let loadedGenerationJobId: Id<'questionStudioJobs'> | null = $state(null);
 	let savedSelection = $state<SavedStudioSelection | null>(null);
@@ -273,7 +272,6 @@
 			sourceIndexedAt = undefined;
 			resetPlan();
 			workflowError = '';
-			lastThreadId = '';
 			loadedTopicMapId = null;
 			activeJobId = null;
 			loadedGenerationJobId = null;
@@ -290,7 +288,6 @@
 			activeJob.data?.production?.selectedTopicIds ?? map.topics.map((topic) => topic.topicId)
 		);
 		if (!activeJobId) resetGenerated();
-		lastThreadId = map.agentThreadId ?? '';
 		loadedTopicMapId = map._id;
 		loadedTopicMapUpdatedAt = map.updatedAt;
 		workflowError = '';
@@ -311,14 +308,14 @@
 				selectedTopicIds = new Set(job.production.selectedTopicIds);
 			selectedPageNumbers = job.selectedPageNumbers ?? [];
 			sourceIndexedAt = job.sourceIndexedAt;
+			if (job.requestedCounts) counts = { ...job.requestedCounts };
 			restoredScopeJobId = String(job._id);
-		}
-		if (job.requestedCounts && restoredMixJobId !== String(job._id)) {
-			counts = { ...job.requestedCounts };
-			restoredMixJobId = String(job._id);
 		}
 		if (selectedDocumentId !== job.documentId || selectedModuleId !== job.moduleId) {
 			resumingJobId = job._id;
+			const source = data.openRuns.data?.find((r) => r.jobId === job._id)?.source;
+			if (source || selectedDocumentId !== job.documentId)
+				selectedSourceSummary = source ? 'Document: ' + source : '';
 			selectedDocumentId = job.documentId;
 			selectedModuleId = job.moduleId;
 		}
@@ -332,7 +329,6 @@
 				currentSemester = classItem.semester?.name ?? currentSemester;
 			}
 		}
-		lastThreadId = job.threadId ?? lastThreadId;
 		if (job.status === 'queued' || job.status === 'running') {
 			isGenerating = true;
 		}
@@ -383,7 +379,6 @@
 		candidates = [];
 		review.reset();
 		restoredScopeJobId = '';
-		restoredMixJobId = '';
 		selectedCandidateIndex = null;
 		activeJobId = null;
 		loadedGenerationJobId = null;
@@ -535,10 +530,10 @@
 	function planMissing() {
 		const job = activeJob.data;
 		if (!job?.requestedCounts) return;
-		counts = { ...job.requestedCounts };
-		for (const [index, c] of candidates.entries())
-			if (!skipped.has(index) && c.questionType)
-				counts[c.questionType] = Math.max(0, counts[c.questionType] - 1);
+		counts = remainingCounts(
+			job.requestedCounts,
+			candidates.filter((_, i) => !skipped.has(i))
+		);
 		startNewRun();
 	}
 	function openRun(jobId: Id<'questionStudioJobs'>) {
@@ -706,7 +701,7 @@
 					{reviews}
 					{selectedCandidateIndexes}
 					{savedIndexes}
-					displayIndex={displayCandidateIndex}
+					selectedIndex={selectedCandidateIndex}
 					canEdit={isReady && !isSaving}
 					editing={isEditingCandidate}
 					{isSaving}

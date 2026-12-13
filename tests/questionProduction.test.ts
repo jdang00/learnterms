@@ -548,5 +548,17 @@ describe('coverage', () => {
 			})
 		).toBe('+0.25 m');
 		expect(mechanicalCandidateGate({ ...candidate, sourcePageNumbers: [3, 4] }).pass).toBe(false);
+		const compared = candidateToQuestionInsert(
+			{
+				...candidate,
+				stem: 'Which values are <70 or >100?',
+				rationale: 'Below <70 and above >100 are outside the interval.'
+			},
+			'mod' as Id<'module'>,
+			1
+		);
+		expect(compared.stem).toBe('Which values are <70 or >100?');
+		expect(compared.rationale).toContain('<70 and above >100');
+		expect(compared.searchText).toContain('<70 or >100');
 	});
 });

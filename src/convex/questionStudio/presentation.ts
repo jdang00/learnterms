@@ -1,9 +1,7 @@
+import { HTML_TAG } from './text';
 /** Student prose is separate from structured citation metadata. */
 export function hasSourceFraming(text: string): boolean {
-	const plain = text
-		.normalize('NFKC')
-		.replace(/<[^>]*>/g, ' ')
-		.replace(/\s+/g, ' ');
+	const plain = text.normalize('NFKC').replace(HTML_TAG, ' ').replace(/\s+/g, ' ');
 	return /\b(pdf|pdfs|source documents?|source materials?|source notes?|supplied evidence|provided evidence|excerpts?|citations?|rag)\b|\b(?:provided|supplied)\s+sources?\b|\b(?:the|this|these)\s+sources?\s+(?:states?|says?|describes?|mentions?|lists?|reports?|explains?|provides?|highlights?|shows?)\b|\baccording to\b|\b(?:the|this|these|provided|supplied|uploaded)\s+(?:documents?|notes|slides?|readings?|materials?|passages?|textbooks?|lectures?)\b|\b(?:in|from) the evidence\b|\b(?:page|slide)\s*\d+\b|\[(?:p\d+c\d+|c\d+|\d+)\]/i.test(
 		plain
 	);
@@ -11,7 +9,7 @@ export function hasSourceFraming(text: string): boolean {
 
 export function hasAnswerLetterReference(text: string): boolean {
 	return /\b(?:[Oo]ption|[Aa]nswer|[Cc]hoice)\s+[A-D]\b|\b[A-D]\s+is\s+(?:the\s+)?(?:correct|incorrect|best|wrong)\b/.test(
-		text.replace(/<[^>]*>/g, ' ')
+		text.replace(HTML_TAG, ' ')
 	);
 }
 

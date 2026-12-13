@@ -1,7 +1,7 @@
 import type { DuplicateContext, QualitySlot } from './quality';
 import type { Id } from '../_generated/dataModel';
 import type { CandidateQuestion, DuplicateRisk, ExistingQuestionSummary } from './shared';
-import { normalizeText } from './text';
+import { HTML_TAG, normalizeText } from './text';
 
 function tokenize(value: string) {
 	const stop = new Set([
@@ -55,12 +55,7 @@ export function answerText(question: ExistingQuestionSummary) {
 		.join(' / ');
 }
 function answerSimilarity(a: string, b: string) {
-	const plain = (s: string) =>
-		s
-			.toLowerCase()
-			.replace(/<[^>]+>/g, '')
-			.trim()
-			.replace(/\s+/g, ' ');
+	const plain = (s: string) => s.toLowerCase().replace(HTML_TAG, '').trim().replace(/\s+/g, ' ');
 	if (plain(a) && plain(a) === plain(b)) return 1;
 	return jaccard(tokenize(a), tokenize(b));
 }

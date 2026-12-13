@@ -1,3 +1,4 @@
+import { HTML_TAG } from './text';
 /** Text side of the exemplar bank: HTML stripping, the candidate screen, type/shape heuristics and the rubric. */
 import type { QuestionType } from './questionTypes';
 
@@ -24,7 +25,7 @@ export function plainText(html: string | undefined) {
 	return (html ?? '')
 		.replace(/<\s*br\s*\/?>/gi, ' ')
 		.replace(/<\/(p|div|li|h\d)>/gi, ' ')
-		.replace(/<[^>]+>/g, '')
+		.replace(HTML_TAG, '')
 		.replace(/&nbsp;/g, ' ')
 		.replace(/&amp;/g, '&')
 		.replace(/&lt;/g, '<')

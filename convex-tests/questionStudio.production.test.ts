@@ -151,6 +151,7 @@ test('60 mixed items survive concurrent workers, replay, review, private save an
 			expect(await claim(jobId, i)).toBeTruthy();
 			expect(await claim(jobId, i)).toBeNull();
 			const items = candidates(jobId, plan, i);
+			if (i === 0) items[0].rationale = 'This factor is listed among the causes of the change.';
 			await commit(jobId, i, items);
 			await commit(jobId, i, items);
 		})
@@ -206,10 +207,18 @@ test('60 mixed items survive concurrent workers, replay, review, private save an
 	expect(job.candidates[0].objective).toBeTruthy();
 	expect(job.production!.withheld).toBe(0);
 	const args = { jobId, ...destination };
-	const { insertedIds } = await owner.mutation(studio.saving.saveSelectedCandidates, {
-		...args,
-		candidateIndexes: [0]
-	});
+	const publishArgs = { ...args, status: 'published' as const, expectedRevisions: [0] };
+	const caution = job.candidates.findIndex((q) => q.rationale.includes('listed among'));
+	expect(caution).toBeGreaterThanOrEqual(0);
+	await expect(
+		owner.mutation(studio.saving.saveSelectedCandidates, {
+			...publishArgs,
+			candidateIndexes: [caution],
+			confirmedFlags: []
+		})
+	).rejects.toThrow('flagged questions');
+	const save = studio.saving.saveSelectedCandidates;
+	const { insertedIds } = await owner.mutation(save, { ...args, candidateIndexes: [0] });
 	expect((await t.run((ctx) => ctx.db.get(insertedIds[0])))?.status).toBe('draft');
 	await expect(
 		owner.mutation(studio.saving.saveSelectedCandidates, {
@@ -220,19 +229,15 @@ test('60 mixed items survive concurrent workers, replay, review, private save an
 	).rejects.toThrow('Confirm the current selection');
 	await expect(
 		owner.mutation(studio.saving.saveSelectedCandidates, {
-			...args,
+			...publishArgs,
 			candidateIndexes: [1],
-			status: 'published',
-			expectedRevisions: [0],
 			confirmedFlags: [0]
 		})
 	).rejects.toThrow('flagged questions');
 	const { insertedIds: published } = await owner.mutation(studio.saving.saveSelectedCandidates, {
-		...args,
+		...publishArgs,
 		confirmedFlags: [1],
-		candidateIndexes: [1],
-		status: 'published',
-		expectedRevisions: [0]
+		candidateIndexes: [1]
 	});
 	const question = await t.run((ctx) => ctx.db.get(published[0]));
 	expect(question?.status).toBe('published');

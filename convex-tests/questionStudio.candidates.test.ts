@@ -154,10 +154,10 @@ test('curator edits preserve provenance, reject stale/foreign edits, and save th
 		jobId,
 		candidateIndex: 0,
 		expectedRevision: 0,
-		stem: 'Select the sum of two plus two.',
+		stem: '<p>Select the <strong>sum</strong> of two plus two.</p>',
 		options: ['Five', 'Four', 'Six', 'Seven'],
 		answerIndex: 1,
-		rationale: 'Adding two and two gives four.'
+		rationale: '<p>Adding two and two gives <em>four</em>.</p>'
 	};
 	await expect(
 		t.withIdentity({ subject: 'other' }).mutation(api.questionStudio.saving.editCandidate, edit)
@@ -187,6 +187,9 @@ test('curator edits preserve provenance, reject stale/foreign edits, and save th
 	});
 	const question = await t.run((ctx) => ctx.db.get(saved.insertedIds[0]));
 	expect(question?.stem).toBe(edit.stem);
+	expect(question?.rationale).toBe(edit.rationale);
+	expect(question?.searchText).toContain('select the sum of two plus two');
+	expect(question?.searchText).not.toContain('<strong>');
 	expect(question?.options.find((option) => option.id === question.correctAnswers[0])?.text).toBe(
 		'Four'
 	);

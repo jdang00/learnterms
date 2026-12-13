@@ -1,3 +1,4 @@
+import { reviewFlags } from '../../../convex/questionStudio/checks';
 import { SvelteSet } from 'svelte/reactivity';
 import { MAX_GENERATED_QUESTIONS } from '../../../convex/questionStudio/questionTypes';
 import type { AgentJob, CandidateReview } from './questionStudioRun';
@@ -67,6 +68,26 @@ export class StudioReview {
 		} catch {
 			/* Storage may be unavailable in a private window. */
 		}
+	}
+}
+
+/** Closing the phone sheet clears the open index, but the next flag should
+ * continue from the same question, even if the run compacted its drafts. */
+export class ReviewCursor {
+	private last = $state<{ run: string; topic: string }>();
+
+	remember(job: AgentJob | null, index: number | null) {
+		if (!job || index === null) return;
+		const candidate = job.candidates[index];
+		if (candidate) this.last = { run: job._id, topic: candidate.topicId };
+	}
+
+	position(job: AgentJob | null, index: number | null, desktop: boolean) {
+		if (!job?.candidates.length || index !== null) return index;
+		if (desktop) return 0;
+		if (this.last?.run !== job._id) return null;
+		const previous = job.candidates.findIndex((c) => c.topicId === this.last?.topic);
+		return previous < 0 ? null : previous;
 	}
 }
 
@@ -150,9 +171,10 @@ export function unflaggedPicks(job: AgentJob | null | undefined, reviews: Candid
 		job.production?.coverageWarning
 	)
 		return [];
+	const flags = reviewFlags(job.candidates, pass.flaggedIndexes);
 	return job.candidates.flatMap((candidate, i) => {
 		const review = reviews[i];
-		return !pass.flaggedIndexes.includes(i) &&
+		return !flags.includes(i) &&
 			!job.skippedCandidateIndexes?.includes(i) &&
 			!job.savedCandidateIndexes?.includes(i) &&
 			candidate.duplicateRisk === 'low' &&

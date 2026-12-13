@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { reviewFlags } from '../../../convex/questionStudio/checks';
 	import Link from '@lucide/svelte/icons/link';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import {
+		ReviewCursor,
 		decideAndAdvance,
 		nextUndecided,
 		unflaggedPicks,
@@ -32,6 +35,7 @@
 	import QuestionStudioTelemetryStrip from './QuestionStudioTelemetryStrip.svelte';
 	import {
 		acceptedReviews,
+		candidateConcern,
 		formatDuration,
 		coverageRows,
 		objectiveForCandidate,
@@ -53,7 +57,7 @@
 		reviews: CandidateReview[];
 		selectedCandidateIndexes: Set<number>;
 		savedIndexes: Set<number>;
-		displayIndex: number | null;
+		selectedIndex: number | null;
 		canEdit?: boolean;
 		editing?: boolean;
 		isSaving: boolean;
@@ -80,7 +84,7 @@
 		reviews,
 		selectedCandidateIndexes,
 		savedIndexes,
-		displayIndex,
+		selectedIndex,
 		canEdit = false,
 		editing = false,
 		isSaving,
@@ -100,6 +104,20 @@
 		onNavigateCandidate
 	}: Props = $props();
 
+	const desktop = new MediaQuery('(min-width: 1024px)');
+	const cursor = new ReviewCursor();
+	$effect(() => cursor.remember(job, selectedIndex));
+	const displayIndex = $derived(cursor.position(job, selectedIndex, desktop.current));
+	let list: HTMLDivElement;
+	$effect(() => {
+		if (displayIndex === null) return;
+		const item = list.querySelector('[aria-current="true"]')?.getBoundingClientRect();
+		if (!item) return;
+		const bounds = list.getBoundingClientRect();
+		if (item.top < bounds.top) list.scrollTop += item.top - bounds.top - 8;
+		else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom + 8;
+	});
+
 	const earlierReview = $derived(
 		!job?.production && candidates.some((c) => c.metadata.harnessVersion === 'question-types-v36')
 	);
@@ -111,9 +129,10 @@
 		[...selectedCandidateIndexes].filter((index) => !savedIndexes.has(index)).length
 	);
 	const flags = $derived(
-		(job?.production?.editorial?.flaggedIndexes ?? []).filter(
-			(i) => !savedIndexes.has(i) && !job?.skippedCandidateIndexes?.includes(i)
-		)
+		(job?.production
+			? reviewFlags(candidates, job.production.editorial?.flaggedIndexes)
+			: []
+		).filter((i) => !savedIndexes.has(i) && !job?.skippedCandidateIndexes?.includes(i))
 	);
 	const unflagged = $derived(unflaggedPicks(job, keptReviews));
 	const nextFlag = $derived(flags.find((i) => i > (displayIndex ?? -1)) ?? flags[0]);
@@ -229,7 +248,11 @@
 						{/if}
 					</div>
 				{/if}
-				<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2" inert={editing || isSaving}>
+				<div
+					bind:this={list}
+					class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2"
+					inert={editing || isSaving}
+				>
 					{#each rows as row (row.key)}
 						{#if row.kind === 'candidate'}
 							<div in:fade={{ duration: 180 }}>
@@ -329,7 +352,7 @@
 		{#if editing}
 			<p class="text-xs text-foreground/55">Apply or cancel this edit before saving.</p>
 		{:else}
-			<p class="text-xs text-foreground/55">
+			<p class="min-w-0 truncate text-xs text-foreground/55">
 				{#if savedIndexes.size > 0}
 					<span class="font-medium text-success-ink">Saved {savedIndexes.size}</span>
 					to {moduleTitle}.
@@ -342,7 +365,7 @@
 				<Kbd>↓</Kbd> browse
 				<Kbd class="ml-2">space</Kbd> select
 			</p>
-			<div class="ml-auto flex items-center gap-2">
+			<div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
 				{#if savedDraftsLink}
 					<Button
 						variant="ghost"
@@ -408,7 +431,8 @@
 					{#each selectedFlags as i (i)}
 						<li>
 							<strong>Q{i + 1}</strong>
-							{keptReviews[i]?.editorialNote ?? 'Review this question against the quoted material.'}
+							{candidateConcern(candidates[i], keptReviews[i]) ||
+								'Review this question against the quoted material.'}
 						</li>
 					{/each}
 				</ul>
@@ -428,7 +452,13 @@
 					!isReady ||
 					snapshot !== selection ||
 					(selectedFlags.length > 0 &&
-						(!approvedFlags || selectedFlags.some((i) => !keptReviews[i]?.editorialNote)))}
+						(!approvedFlags ||
+							selectedFlags.some(
+								(i) =>
+									!keptReviews[i] ||
+									(job?.production?.editorial?.flaggedIndexes.includes(i) &&
+										!keptReviews[i].editorialNote)
+							)))}
 				onclick={() => {
 					publishing = false;
 					onSaveSelected('published', selectedFlags);

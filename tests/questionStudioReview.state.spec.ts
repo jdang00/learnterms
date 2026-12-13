@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	StudioReview,
+	ReviewCursor,
 	unflaggedPicks,
 	decideAndAdvance,
 	nextUndecided,
@@ -59,6 +60,20 @@ test('blocked or out-of-range picks are never restored or selected again by a st
 	expect([...state.selected]).toEqual([2]);
 	state.sync(run);
 	expect([...state.selected]).toEqual([2]);
+});
+
+test('closing a phone sheet continues flag navigation from the last question in the same run', () => {
+	const cursor = new ReviewCursor();
+	const run = job('run', ['a', 'b', 'c', 'd']);
+	expect(cursor.position(run, null, false)).toBeNull();
+	expect(cursor.position(run, null, true)).toBe(0);
+	cursor.remember(run, 2);
+	cursor.remember(run, null);
+	expect(cursor.position(run, null, false)).toBe(2);
+	expect(cursor.position(run, 0, false)).toBe(0);
+	expect(cursor.position(job('run', ['b', 'c', 'd']), null, false)).toBe(1);
+	expect(cursor.position(job('run', ['b', 'd']), null, false)).toBeNull();
+	expect(cursor.position(job('next', ['a', 'c']), null, false)).toBeNull();
 });
 
 test('picks still work without storage', () => {

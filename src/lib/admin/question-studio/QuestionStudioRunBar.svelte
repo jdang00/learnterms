@@ -82,7 +82,7 @@
 			<ArrowLeft size={16} />
 		</Button>
 
-		<div class="min-w-0 leading-tight">
+		<div class="min-w-0 flex-1 basis-48 leading-tight">
 			<p class="truncate text-sm font-medium">
 				{className}<span class="mx-1.5 text-foreground/25">/</span>{moduleTitle}
 			</p>

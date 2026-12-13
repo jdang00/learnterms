@@ -14,6 +14,7 @@ import {
 import { normalizeSelectedPages } from '../../src/convex/questionStudio/pageSelection';
 import { scoreDuplicateRisk } from '../../src/convex/questionStudio/duplicates';
 import { mechanicalCandidateGate } from '../../src/convex/questionStudio/candidates';
+import { reviewFlags } from '../../src/convex/questionStudio/checks';
 import { remainingCounts } from '../../src/convex/questionStudio/coverage';
 
 const { values } = parseArgs({
@@ -262,6 +263,10 @@ while (true) {
 				editorial: job.production.editorial && {
 					checked: job.production.editorial.checked,
 					flagged: job.production.editorial.flaggedIndexes.length,
+					includingCurrentWarnings: reviewFlags(
+						job.candidates,
+						job.production.editorial.flaggedIndexes
+					).length,
 					suggestions: job.production.editorial.suggestions
 				},
 				comparison: peer

@@ -362,7 +362,7 @@
 			{reviews}
 			selectedCandidateIndexes={selected}
 			savedIndexes={saved}
-			displayIndex={active ?? (candidates.length ? 0 : null)}
+			selectedIndex={active}
 			isSaving={false}
 			isReady={job.status === 'ready'}
 			{moduleTitle}

@@ -196,7 +196,7 @@
 
 <div in:fly={{ y: 16, duration: 280 }}>
 	<Card.Root class="gap-0 py-0 shadow-sm">
-		<Card.Content class="px-7 py-8 sm:px-14 sm:py-10">
+		<Card.Content class="px-4 py-6 sm:px-14 sm:py-10">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<h2 class="flex items-center gap-2 text-sm font-medium text-foreground/55">
 					<Sparkles size={15} class="text-primary" />
@@ -382,7 +382,7 @@
 				<Button
 					variant="soft"
 					tone="neutral"
-					class="gap-2 px-4 font-medium"
+					class="h-auto min-h-10 max-w-full gap-2 px-4 py-2 text-wrap font-medium"
 					disabled={isGenerating}
 					onclick={() => (mixOpen = true)}
 				>
@@ -391,7 +391,7 @@
 					<ChevronDown size={15} class="opacity-60" />
 				</Button>
 				<Button
-					class="ml-auto gap-2 px-7"
+					class="ml-auto max-w-full gap-2 px-3 sm:px-7"
 					disabled={!canGenerate ||
 						isGenerating ||
 						(coverage.data !== undefined && coverage.data.room < totalRequested)}

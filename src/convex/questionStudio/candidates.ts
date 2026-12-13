@@ -97,10 +97,10 @@ export function candidateToQuestionInsert(
 	return {
 		moduleId,
 		type: 'multiple_choice',
-		stem,
+		stem: candidate.metadata.curatorEditedAt ? candidate.stem : stem,
 		options,
 		correctAnswers: [correctOption.id],
-		rationale,
+		rationale: candidate.metadata.curatorEditedAt ? candidate.rationale : rationale,
 		aiGenerated: true,
 		status: 'draft',
 		order,
