@@ -186,7 +186,7 @@
 			publishing from the question bank.
 		</p>{/if}
 	{#if job}<QuestionStudioYield {job} {onFill} disabled={editing || isSaving} />{/if}
-	<div class="grid min-h-0 flex-1 gap-3 lg:grid-cols-12">
+	<div class="grid min-h-72 flex-1 gap-3 lg:grid-cols-12">
 		<!-- Question list -->
 		<div class="flex min-h-0 flex-col gap-3 lg:col-span-5 xl:col-span-4">
 			<aside class="flex min-h-0 flex-1 flex-col overflow-hidden surface shadow-xs">

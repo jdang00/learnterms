@@ -23,12 +23,12 @@
 		<div class="max-h-48 divide-y divide-border overflow-y-auto">
 			{#each runs as run (run.jobId)}
 				{@const running = run.status === 'running' || run.status === 'queued'}
-				<div class="flex items-center gap-3 py-2">
+				<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:flex">
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-medium">{run.module}</p>
 						<p class="truncate text-xs text-foreground/60">{run.source}</p>
 					</div>
-					<div class="w-28 shrink-0 text-xs tabular-nums">
+					<div class="min-w-0 shrink-0 text-xs tabular-nums sm:w-28">
 						{#if running}
 							<span>{run.ready} / {run.requested} ready</span>
 							<Progress
@@ -44,6 +44,7 @@
 						{/if}
 					</div>
 					<Button
+						class="col-start-2 row-span-2 row-start-1"
 						size="sm"
 						variant="soft"
 						tone="neutral"

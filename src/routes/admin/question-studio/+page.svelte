@@ -10,10 +10,7 @@
 	import QuestionStudioOpenRuns from '#lib/admin/question-studio/QuestionStudioOpenRuns.svelte';
 	import { remainingCounts } from '../../../convex/questionStudio/coverage';
 	import { MAX_GENERATED_QUESTIONS as MAX_QUESTIONS } from '../../../convex/questionStudio/questionTypes';
-	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { fade } from 'svelte/transition';
+	import QuestionStudioNotice from '#lib/admin/question-studio/QuestionStudioNotice.svelte';
 	import QuestionStudioCandidateModal from '#lib/admin/question-studio/QuestionStudioCandidateModal.svelte';
 	import QuestionStudioHeader from '#lib/admin/question-studio/QuestionStudioHeader.svelte';
 	import QuestionStudioRunBar from '#lib/admin/question-studio/QuestionStudioRunBar.svelte';
@@ -579,6 +576,7 @@
 		);
 		if (indexes.length === 0) return;
 		isSaving = true;
+		review.conflicts = [];
 		const savedJobId = activeJobId;
 		const savedModuleId = selectedModuleId;
 		const savedClassId = activeJob.data?.moduleClassId ?? selectedClass?._id;
@@ -602,7 +600,7 @@
 				};
 			review.set([...selectedCandidateIndexes].filter((i) => !indexes.includes(i)));
 		} catch (error) {
-			workflowError = error instanceof Error ? error.message : 'Failed to save questions';
+			workflowError = review.saveError(error);
 		} finally {
 			isSaving = false;
 		}
@@ -652,7 +650,7 @@
 </script>
 
 <div
-	class="qs-shell relative isolate flex h-[calc(100vh-4rem)] flex-col overflow-hidden bg-background"
+	class="qs-shell relative isolate flex h-[calc(100dvh-4rem)] flex-col overflow-hidden bg-background"
 >
 	{#if activeJobId && activeJob.loading && !isGenerating}
 		<LoadingState label="Opening your run…" />
@@ -672,27 +670,21 @@
 			onStartNewRun={startNewRun}
 		/>
 
-		<div class="qs-canvas relative min-h-0 flex-1 overflow-hidden bg-muted">
+		<div class="qs-canvas relative min-h-0 flex-1 overflow-y-auto bg-muted">
 			<div class="qs-grid pointer-events-none absolute inset-0"></div>
 			<div class="relative flex h-full min-h-0 flex-col gap-3 p-3 sm:p-4">
-				{#if workflowError}
-					<div class="shrink-0" in:fade={{ duration: 200 }}>
-						<Alert.Root tone="error" class="rounded-2xl text-sm">
-							<AlertTriangle size={16} />
-							<Alert.Title>{workflowError}</Alert.Title>
-							<Alert.Action>
-								<Button
-									variant="ghost"
-									tone="neutral"
-									size="xs"
-									onclick={() => (workflowError = '')}
-								>
-									Dismiss
-								</Button>
-							</Alert.Action>
-						</Alert.Root>
-					</div>
-				{/if}
+				<QuestionStudioNotice
+					message={workflowError}
+					conflicts={review.conflicts}
+					disabled={isEditingCandidate || isSaving}
+					onSelect={selectCandidate}
+					onRemove={() =>
+						review.set([...review.selected].filter((i) => !review.conflicts.includes(i)))}
+					onDismiss={() => {
+						workflowError = '';
+						review.conflicts = [];
+					}}
+				/>
 
 				<QuestionStudioRunStage
 					job={activeJob.data}
@@ -730,24 +722,7 @@
 				<div class="qs-canvas relative min-h-0 flex-1 overflow-y-auto rounded-2xl bg-muted">
 					<div class="qs-grid pointer-events-none absolute inset-0"></div>
 					<div class="relative mx-auto w-full max-w-5xl space-y-3 p-4 sm:p-10">
-						{#if workflowError}
-							<div in:fade={{ duration: 200 }}>
-								<Alert.Root tone="error" class="rounded-2xl text-sm">
-									<AlertTriangle size={16} />
-									<Alert.Title>{workflowError}</Alert.Title>
-									<Alert.Action>
-										<Button
-											variant="ghost"
-											tone="neutral"
-											size="xs"
-											onclick={() => (workflowError = '')}
-										>
-											Dismiss
-										</Button>
-									</Alert.Action>
-								</Alert.Root>
-							</div>
-						{/if}
+						<QuestionStudioNotice message={workflowError} onDismiss={() => (workflowError = '')} />
 
 						<QuestionStudioOpenRuns runs={data.openRuns.data ?? []} onOpen={openRun} />
 						<QuestionStudioSetupCard

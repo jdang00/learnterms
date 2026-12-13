@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	StudioReview,
@@ -74,6 +75,22 @@ test('closing a phone sheet continues flag navigation from the last question in 
 	expect(cursor.position(job('run', ['b', 'c', 'd']), null, false)).toBe(1);
 	expect(cursor.position(job('run', ['b', 'd']), null, false)).toBeNull();
 	expect(cursor.position(job('next', ['a', 'c']), null, false)).toBeNull();
+});
+
+test('bulk save conflicts affect only the current picks, and clearing them never saves or skips a draft', () => {
+	const state = new StudioReview();
+	state.sync(job('run', ['a', 'b', 'c', 'd']));
+	state.set([2, 0, 1]);
+	expect(state.saveError(new ConvexError({ code: 'STUDIO_OVERLAP', indexes: [2, 0, 3, 2] }))).toBe(
+		''
+	);
+	expect(state.conflicts).toEqual([0, 2]);
+	state.toggle(0);
+	expect(state.conflicts).toEqual([2]);
+	state.set([...state.selected].filter((i) => !state.conflicts.includes(i)));
+	expect([...state.selected]).toEqual([1]);
+	expect(state.conflicts).toEqual([]);
+	expect(state.saveError(new ConvexError('Source changed.'))).toBe('Source changed.');
 });
 
 test('picks still work without storage', () => {

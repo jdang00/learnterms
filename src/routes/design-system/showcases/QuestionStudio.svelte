@@ -5,6 +5,7 @@
 		summary: 'Review evidence, skip a draft, fill a gap and publish only after confirmation.',
 		updated: '2026-12-12',
 		sources: [
+			'src/lib/admin/question-studio/QuestionStudioNotice.svelte',
 			'src/lib/admin/question-studio/QuestionStudioOpenRuns.svelte',
 			'src/lib/admin/question-studio/QuestionStudioCoverage.svelte',
 			'src/lib/admin/question-studio/QuestionStudioRelated.svelte',
@@ -18,6 +19,7 @@
 
 <script lang="ts">
 	import ShowcaseSection from '../ShowcaseSection.svelte';
+	import QuestionStudioNotice from '#lib/admin/question-studio/QuestionStudioNotice.svelte';
 	import QuestionStudioRelated from '#lib/admin/question-studio/QuestionStudioRelated.svelte';
 	import QuestionStudioCoverage from '#lib/admin/question-studio/QuestionStudioCoverage.svelte';
 	import QuestionStudioOpenRuns from '#lib/admin/question-studio/QuestionStudioOpenRuns.svelte';
@@ -34,6 +36,7 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import { runBudget } from '../../../convex/questionStudio/questionTypes';
 
+	let overlaps = $state([0, 1]);
 	const pageStats = Array.from({ length: 16 }, (_, i) => ({
 		pageNumber: i + 1,
 		characters: i === 0 ? 0 : 250
@@ -340,6 +343,30 @@
 	/>
 </ShowcaseSection>
 
+<ShowcaseSection
+	title="Save conflict"
+	note="Open a conflicting question in the example below, or leave it out of the next save."
+>
+	{#if overlaps.length}
+		<QuestionStudioNotice
+			message=""
+			conflicts={overlaps}
+			onSelect={(i) => {
+				show('Ready');
+				active = i;
+			}}
+			onRemove={() => {
+				overlaps = [];
+				selected = new Set([2]);
+			}}
+			onDismiss={() => (overlaps = [])}
+		/>
+	{:else}
+		<button class="text-sm text-primary-ink underline" onclick={() => (overlaps = [0, 1])}
+			>Reset example</button
+		>
+	{/if}
+</ShowcaseSection>
 <ShowcaseSection
 	title="Review a batch"
 	note="The second draft has related coverage. The third has a curator edit. Changes here stay local to the example."

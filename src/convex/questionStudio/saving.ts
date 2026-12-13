@@ -1,7 +1,7 @@
 import { authCuratorMutation } from '../authQueries';
 import { reviewFlags } from './checks';
 import { candidateRows, moduleInventory } from './inventory';
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import { mutation } from '../_generated/server';
@@ -36,7 +36,7 @@ export const editCandidate = mutation({
 		await assertSaveAccess(ctx, { moduleId: job.moduleId, documentId: job.documentId });
 		const source = await ctx.db.get(job.documentId);
 		if (job.sourceIndexedAt !== source?.metadata?.indexedAt)
-			throw new Error('Source was reindexed; regenerate before editing');
+			throw new ConvexError('Source was reindexed; regenerate before editing');
 		if (
 			!Number.isInteger(args.candidateIndex) ||
 			job.savedCandidateIndexes?.includes(args.candidateIndex) ||
@@ -153,10 +153,10 @@ export const saveSelectedCandidates = mutation({
 			stored.status !== 'ready' ||
 			stored.dismissedAt
 		)
-			throw new Error('Run is not available for saving');
+			throw new ConvexError('Run is not available for saving');
 		const source = await ctx.db.get(args.documentId);
 		if (stored.sourceIndexedAt !== source?.metadata?.indexedAt)
-			throw new Error('Source was reindexed; regenerate before saving');
+			throw new ConvexError('Source was reindexed; regenerate before saving');
 		const job = await hydrateGenerationJob(ctx, stored);
 		if (
 			new Set(args.candidateIndexes).size !== args.candidateIndexes.length ||
@@ -169,14 +169,14 @@ export const saveSelectedCandidates = mutation({
 					stored.skippedCandidateIndexes?.includes(i)
 			)
 		)
-			throw new Error('Invalid or already saved selection. Check for skipped questions.');
+			throw new ConvexError('Invalid or already saved selection. Check for skipped questions.');
 		const candidates = args.candidateIndexes.map((i) => job.candidates[i]);
 		if (
 			stored.production &&
 			args.status === 'published' &&
 			args.expectedRevisions?.length !== candidates.length
 		)
-			throw Error('Confirm the current selection before publishing.');
+			throw new ConvexError('Confirm the current selection before publishing.');
 		if (
 			args.status === 'published' &&
 			stored.production &&
@@ -184,12 +184,14 @@ export const saveSelectedCandidates = mutation({
 				(i) => args.candidateIndexes.includes(i) && !args.confirmedFlags?.includes(i)
 			)
 		)
-			throw Error('Review the flagged questions against their sources before publishing.');
+			throw new ConvexError(
+				'Review the flagged questions against their sources before publishing.'
+			);
 		if (
 			args.expectedRevisions &&
 			candidates.some((c, i) => (c.metadata.curatorRevision ?? 0) !== args.expectedRevisions?.[i])
 		)
-			throw Error('A selected draft changed in another window. Review it again.');
+			throw new ConvexError('A selected draft changed in another window. Review it again.');
 		if (
 			candidates.some(
 				(c) =>
@@ -202,7 +204,8 @@ export const saveSelectedCandidates = mutation({
 						))
 			)
 		)
-			throw new Error('These drafts use an older quality harness. Regenerate before saving.');
+			throw new ConvexError('These drafts use an older quality harness. Regenerate before saving.');
+		if (candidates.length === 0) return { insertedIds: [], insertedCount: 0 };
 		await ctx.db.patch(args.jobId, {
 			savedCandidateIndexes: [...(stored.savedCandidateIndexes ?? []), ...args.candidateIndexes],
 			pending:
@@ -210,7 +213,6 @@ export const saveSelectedCandidates = mutation({
 				job.candidates.length,
 			updatedAt: Math.max(Date.now(), stored.updatedAt + 1)
 		});
-		if (candidates.length === 0) return { insertedIds: [], insertedCount: 0 };
 		if (candidates.length > MAX_GENERATED_QUESTIONS) {
 			throw new Error(`Save at most ${MAX_GENERATED_QUESTIONS} questions at a time`);
 		}
@@ -219,8 +221,8 @@ export const saveSelectedCandidates = mutation({
 			documentId: args.documentId
 		});
 		if ((module.questionCount ?? 0) + candidates.length > MAX_QUESTIONS_PER_MODULE) {
-			throw new Error(
-				`Module limit reached (${MAX_QUESTIONS_PER_MODULE} questions). Please split this module for better learning retention.`
+			throw new ConvexError(
+				`Module limit reached. Save at most ${Math.max(0, MAX_QUESTIONS_PER_MODULE - (module.questionCount ?? 0))} more questions in this module.`
 			);
 		}
 
@@ -237,7 +239,8 @@ export const saveSelectedCandidates = mutation({
 		const previousPositions = existing
 			.filter((q) => !q.deletedAt && q.status !== 'archived')
 			.map(answerPosition);
-		for (const candidate of candidates) {
+		const conflicts: number[] = [];
+		for (const [i, candidate] of candidates.entries()) {
 			if (
 				!mechanicalCandidateGate(candidate).pass ||
 				candidate.metadata.jobId !== args.jobId ||
@@ -250,15 +253,16 @@ export const saveSelectedCandidates = mutation({
 				candidate.metadata.curatorEditedAt &&
 				!args.confirmEditedEvidence
 			)
-				throw Error('Confirm the edited questions against their source before publishing.');
+				throw new ConvexError(
+					'Confirm the edited questions against their source before publishing.'
+				);
 			if (candidate.metadata.sourceDocumentId !== args.documentId) {
 				throw new Error('Candidate source document does not match this save request');
 			}
 			const duplicate = scoreDuplicateRisk(candidate, existingSummaries, pendingCandidates);
 			if (duplicate.risk === 'high') {
-				throw new Error(
-					'A selected question is too similar to an existing question or an open run'
-				);
+				conflicts.push(args.candidateIndexes[i]);
+				continue;
 			}
 			const insert = candidateToQuestionInsert(
 				candidate,
@@ -286,6 +290,8 @@ export const saveSelectedCandidates = mutation({
 			nextOrder++;
 		}
 
+		// One transaction rolls back the whole batch and reports every conflicting pick.
+		if (conflicts.length) throw new ConvexError({ code: 'STUDIO_OVERLAP', indexes: conflicts });
 		if (insertedIds.length > 0) {
 			await adjustModuleQuestionCount(
 				ctx,

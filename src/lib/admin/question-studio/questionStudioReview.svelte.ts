@@ -1,3 +1,4 @@
+import { ConvexError } from 'convex/values';
 import { reviewFlags } from '../../../convex/questionStudio/checks';
 import { SvelteSet } from 'svelte/reactivity';
 import { MAX_GENERATED_QUESTIONS } from '../../../convex/questionStudio/questionTypes';
@@ -7,11 +8,13 @@ import { questionTypes } from './questionStudioTypes';
 
 export class StudioReview {
 	selected = $state<Set<number>>(new SvelteSet());
+	conflicts = $state<number[]>([]);
 	private key = '';
 	private ids: string[] = [];
 	private blocked = new SvelteSet<number>();
 
 	reset() {
+		this.conflicts = [];
 		this.key = '';
 		this.ids = [];
 		this.blocked = new SvelteSet();
@@ -49,6 +52,20 @@ export class StudioReview {
 			this.set(selected);
 	}
 
+	saveError(error: unknown) {
+		if (error instanceof ConvexError) {
+			const data = error.data;
+			if (typeof data === 'string') return data;
+			if (data?.code === 'STUDIO_OVERLAP' && Array.isArray(data.indexes)) {
+				this.conflicts = [...this.selected]
+					.filter((i) => data.indexes.includes(i))
+					.sort((a, b) => a - b);
+				if (this.conflicts.length) return '';
+			}
+		}
+		return error instanceof Error ? error.message : 'Could not save questions.';
+	}
+
 	toggle(index: number) {
 		this.set(
 			this.selected.has(index)
@@ -60,6 +77,7 @@ export class StudioReview {
 	set(indexes: number[]) {
 		indexes = indexes.filter((i) => this.ids[i] && !this.blocked.has(i));
 		this.selected = new SvelteSet(indexes);
+		this.conflicts = this.conflicts.filter((i) => this.selected.has(i));
 		if (!this.key) return;
 		try {
 			if (indexes.length)

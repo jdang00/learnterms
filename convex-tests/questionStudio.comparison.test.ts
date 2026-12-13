@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { api, internal } from '../src/convex/_generated/api';
 import type { Id } from '../src/convex/_generated/dataModel';
+import { HARNESS_VERSION } from '../src/convex/questionStudio/quality';
 import { setup } from './questionStudio.fixtures';
 
 const { production } = internal.questionStudio;
@@ -134,4 +135,91 @@ test('comparisons follow open drafts, use stored answer text and exclude skipped
 	).rejects.toThrow('Question not found');
 	await owner.mutation(jobs.clearCurrentGenerationJob, { jobId: first });
 	await expect(read()).rejects.toThrow('unavailable');
+});
+
+test('a late overlap reports every affected index, rolls back the batch and lets the rest be saved', async () => {
+	const { t, ids, owner, destination, launch } = await fixture();
+	const jobId = await launch();
+	const stems = [
+		'Which unit measures focal power?',
+		'What is the formula for linear velocity?',
+		'How is a prism oriented?'
+	];
+	await t.run(async (ctx) => {
+		await ctx.db.patch(jobId, {
+			status: 'ready',
+			requestedCount: 3,
+			candidateCount: 3,
+			requestedCounts: { learn: 3, clinical: 0, criticalThinking: 0 }
+		});
+		for (const [i, stem] of stems.entries()) {
+			await ctx.db.insert('questionStudioJobCandidates', {
+				jobId,
+				index: i,
+				cohortId: ids.cohortId,
+				createdAt: 1,
+				candidate: {
+					type: 'multiple_choice',
+					stem,
+					options: ['One', 'Two', 'Three', 'Four'],
+					correctAnswers: ['One'],
+					topicId: 'topic' + i,
+					topicTitle: stem,
+					questionType: 'learn',
+					rationale: 'The rule is ' + i + '.',
+					sourcePageNumbers: [1],
+					sourceCitations: [
+						{
+							pageNumber: 1,
+							chunkIndex: 0,
+							chunkTitle: 'p1',
+							noteFile: 'example',
+							citationId: 'p1c0',
+							quote: 'The rule is ' + i + '.'
+						}
+					],
+					duplicateRisk: 'low',
+					similarQuestionIds: [],
+					metadata: {
+						jobId,
+						model: 'example',
+						sourceDocumentId: ids.documentId,
+						harnessVersion: HARNESS_VERSION
+					}
+				}
+			});
+			if (i === 1) continue;
+			await ctx.db.insert('question', {
+				moduleId: ids.moduleId,
+				type: 'multiple_choice',
+				stem,
+				options: [
+					{ id: 'a', text: 'Two' },
+					{ id: 'b', text: 'Three' }
+				],
+				correctAnswers: ['a'],
+				status: 'published',
+				order: i,
+				updatedAt: 1,
+				metadata: {},
+				aiGenerated: false
+			});
+		}
+	});
+	const save = (candidateIndexes: number[]) =>
+		owner.mutation(api.questionStudio.saving.saveSelectedCandidates, {
+			...destination,
+			jobId,
+			candidateIndexes
+		});
+	await expect(save([1, 2, 0])).rejects.toMatchObject({
+		data: { code: 'STUDIO_OVERLAP', indexes: [2, 0] }
+	});
+	expect(
+		(await owner.query(jobs.getGenerationJob, { jobId }))?.savedCandidateIndexes ?? []
+	).toEqual([]);
+	const read = () => owner.query(preflight.getCoverage, destination);
+	expect((await read()).moduleCount).toBe(2);
+	expect((await save([1])).insertedCount).toBe(1);
+	expect((await read()).moduleCount).toBe(3);
 });
