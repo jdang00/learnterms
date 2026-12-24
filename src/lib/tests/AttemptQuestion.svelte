@@ -4,68 +4,32 @@
 	import FillInTheBlank from '#lib/components/FillInTheBlank.svelte';
 	import QuestionMediaStrip from '#lib/components/QuestionMediaStrip.svelte';
 	import ExamFindings from '#lib/components/exam-findings/ExamFindings.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import { questionSwipe } from '#lib/utils/questionSwipe.js';
+	import type { Snippet } from 'svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { sanitizeHtml } from '#lib/utils/sanitizeHtml.js';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
-	import Flag from '@lucide/svelte/icons/flag';
 	import { isFitb, isMatching, type AttemptRunnerState } from './attempt.svelte';
 
-	let { runner }: { runner: AttemptRunnerState } = $props();
-
-	// Swipe the question sideways to move between questions on touch screens.
-	let swipe: { x: number; y: number; time: number } | null = null;
-	function swipeStart(event: TouchEvent) {
-		const touch = event.touches[0];
-		const target = event.target as Element;
-		const nearEdge = touch.clientX < 24 || touch.clientX > window.innerWidth - 24;
-		swipe =
-			event.touches.length === 1 &&
-			!nearEdge &&
-			!target.closest('[data-option], input, textarea, [contenteditable], pre, table, button')
-				? { x: touch.clientX, y: touch.clientY, time: event.timeStamp }
-				: null;
-	}
-	function swipeEnd(event: TouchEvent) {
-		if (!swipe) return;
-		const touch = event.changedTouches[0];
-		const dx = touch.clientX - swipe.x;
-		const dy = touch.clientY - swipe.y;
-		const quick = event.timeStamp - swipe.time < 600;
-		swipe = null;
-		if (!quick || Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
-		if (window.getSelection()?.toString()) return;
-		if (dx < 0) runner.nextQuestion();
-		else runner.previousQuestion();
-	}
+	// `tools` sits beside the question count on desktop.
+	let { runner, tools }: { runner: AttemptRunnerState; tools?: Snippet } = $props();
 </script>
 
 {#if runner.currentItem && runner.currentResponse}
 	{@const currentItem = runner.currentItem}
-	{@const currentResponse = runner.currentResponse}
 	{@const fitb = isFitb(currentItem.question.type)}
-	<!-- Swiping sideways is a shortcut for the previous/next buttons. -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="sm:text-lg lg:text-xl p-3 sm:p-4" ontouchstart={swipeStart} ontouchend={swipeEnd}>
-		<div class="hidden md:flex flex-row justify-between items-start mb-1">
-			<div class="text-xs text-foreground/40 font-medium">
+	<div
+		class="p-3 sm:p-4 sm:text-lg lg:text-xl"
+		use:questionSwipe={{
+			onnext: () => runner.nextQuestion(),
+			onprevious: () => runner.previousQuestion()
+		}}
+	>
+		<div class="mb-1 hidden min-h-8 items-center justify-between ps-2 lg:flex">
+			<span class="text-xs font-medium text-foreground/50">
 				Question {runner.currentIndex + 1} of {runner.itemCount}
-			</div>
-			<div class="flex items-center gap-2">
-				<Button
-					size="sm"
-					shape="circle"
-					tone="warning"
-					variant={currentResponse.isFlagged ? 'solid' : 'soft'}
-					onclick={() => runner.toggleFlag(currentItem)}
-					data-command="flag"
-					aria-pressed={currentResponse.isFlagged}
-					aria-label={currentResponse.isFlagged ? 'Remove flag' : 'Flag for review'}
-					title={currentResponse.isFlagged ? 'Remove flag' : 'Flag for review'}
-				>
-					<Flag size={16} />
-				</Button>
-			</div>
+			</span>
+			{@render tools?.()}
 		</div>
 
 		{#if !fitb}

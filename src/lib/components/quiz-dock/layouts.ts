@@ -1,5 +1,5 @@
 export type DockDisplay = 'icon' | 'label' | 'both';
-// One layout, rendered two ways: a floating pill on desktop and an edge bar on mobile.
+// One layout, rendered two ways: labeled tools on desktop and one row of icons on phones.
 export type DockSurface = 'desktop' | 'mobile';
 // tools: the Exam tools bar beside the question, for instruments rather than answer actions.
 export type DockZone = 'items' | 'overflow' | 'tools';
@@ -13,6 +13,8 @@ export type StoredDock = {
 };
 
 export const DIVIDER_ID = 'divider';
+// Previous and Next are fixed in the footer's right corner, so layouts don't hold them.
+export const STEP_IDS = ['previous', 'next'];
 const DISPLAYS: DockDisplay[] = ['icon', 'label', 'both'];
 
 let dividerSeq = 0;
@@ -35,15 +37,7 @@ const layout = (items: [string, DockDisplay?][], overflow: string[]): DockConfig
 // Classic: the original LearnTerms bar, minus Highlight, which now lives in the tools bar.
 // Most people never customize, so this is the default.
 export const DEFAULT_DOCK: DockConfig = layout(
-	[
-		['clear', 'label'],
-		['check', 'label'],
-		['flag'],
-		['shuffle', 'both'],
-		[DIVIDER_ID],
-		['previous'],
-		['next']
-	],
+	[['clear', 'label'], ['check', 'label'], ['flag'], ['shuffle', 'both']],
 	[]
 );
 
@@ -55,7 +49,7 @@ export const DOCK_PRESETS: DockPreset[] = [
 		name: 'Essentials',
 		description: 'Check, flag, and go',
 		config: layout(
-			[['check', 'label'], ['flag'], [DIVIDER_ID], ['previous'], ['next']],
+			[['check', 'label'], ['flag']],
 			['clear', 'reveal', 'shuffle', 'reset', 'settings']
 		)
 	},
@@ -79,8 +73,6 @@ export const DOCK_PRESETS: DockPreset[] = [
 				['attachments'],
 				['rationale'],
 				[DIVIDER_ID],
-				['previous'],
-				['next'],
 				['nextUnanswered']
 			],
 			[
@@ -160,19 +152,14 @@ export function homeZoneFor(id: string): DockZone {
 	return DEFAULT_TOOLS.includes(id) ? 'tools' : 'items';
 }
 
-// Phones keep one row: Check stretched, More, and previous/next as the split pill on the right.
-// Other tools stay on the row in layout order while they fit; the rest move into More.
-// Returns the indexes of `middle` (everything except previous/next) that stay on the row.
-export function phoneRowFit(
-	middle: { id: string; passive: boolean }[],
-	width: number,
-	navButtons: number
-): Set<number> {
-	const hasCheck = middle.some((item) => item.id === 'check');
-	let budget = width - 16 - navButtons * 50 - 48 - (hasCheck ? 112 : 0);
+// Phones keep one row: Check stretched, then More. Other tools stay on the row in layout order
+// while they fit in `width`; the rest move into More. Returns the indexes that stay.
+export function phoneRowFit(items: { id: string; passive: boolean }[], width: number): Set<number> {
+	const hasCheck = items.some((item) => item.id === 'check');
+	let budget = width - 48 - (hasCheck ? 112 : 0);
 	const shown = new Set<number>();
 	let folding = false;
-	middle.forEach((item, index) => {
+	items.forEach((item, index) => {
 		if (item.id === 'check') {
 			shown.add(index);
 			return;
@@ -202,7 +189,9 @@ export function sanitizeDock(raw: unknown, fallback: DockConfig = DEFAULT_DOCK):
 	const legacy = !Array.isArray(value.tools);
 	const rawTools: unknown[] = legacy ? DEFAULT_TOOLS : (value.tools as unknown[]);
 	const tools: string[] = [];
-	const seen = new Set<string>();
+	// Older layouts placed Previous and Next themselves; the footer owns them now.
+	const seen = new Set<string>(STEP_IDS);
+	const hadSteps = value.items.some((entry) => STEP_IDS.includes((entry as { id: string })?.id));
 	for (const id of rawTools) {
 		if (typeof id !== 'string' || !id || id === DIVIDER_ID || seen.has(id)) continue;
 		seen.add(id);
@@ -220,6 +209,8 @@ export function sanitizeDock(raw: unknown, fallback: DockConfig = DEFAULT_DOCK):
 			dockItem(id, DISPLAYS.includes(display as DockDisplay) ? (display as DockDisplay) : 'icon')
 		);
 	}
+
+	if (hadSteps) while (items.at(-1)?.id === DIVIDER_ID) items.pop();
 
 	const overflow: string[] = [];
 	for (const id of value.overflow) {
@@ -264,13 +255,6 @@ export function insertIntoDock(
 	const items = [...base.items];
 	items.splice(clamp(drop.index, items.length), 0, dockItem(id, display));
 	return { ...base, items };
-}
-
-// Where a quick-added tool lands: just before the navigation cluster, not after it.
-export function quickAddIndex(config: DockConfig): number {
-	const nav = config.items.findIndex((item) => item.id === 'previous' || item.id === 'next');
-	if (nav === -1) return config.items.length;
-	return config.items[nav - 1]?.id === DIVIDER_ID ? nav - 1 : nav;
 }
 
 function clamp(index: number, length: number) {

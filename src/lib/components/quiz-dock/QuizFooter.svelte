@@ -5,6 +5,7 @@
 	import Settings from '@lucide/svelte/icons/settings';
 	import { fly } from 'svelte/transition';
 	import ImageViewer from '#lib/components/ImageViewer.svelte';
+	import ResultBanner from '#lib/components/ResultBanner.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { sheetDrag } from '#lib/utils/sheetDrag.js';
 	import QuestionSources from '#lib/components/QuestionSources.svelte';
@@ -111,13 +112,14 @@
 	);
 </script>
 
-{#snippet rationalePeek()}
+{#snippet above()}
+	<ResultBanner bind:qs />
 	{#if qs.showSolution && canShowRationale && !qs.isModalOpen}
-		<div class="px-3 pb-2" transition:fly={{ y: 12, duration: 180 }}>
+		<div class="pointer-events-auto px-3 pb-2 md:hidden" transition:fly={{ y: 12, duration: 180 }}>
 			<div
 				role="button"
 				tabindex="0"
-				class="flex min-h-12 w-full cursor-pointer items-center gap-2.5 surface px-4 py-2 text-left shadow-lg active:bg-muted"
+				class="flex min-h-12 w-full cursor-pointer items-center gap-2.5 surface px-4 py-2 text-left active:bg-muted"
 				aria-label="Show rationale"
 				use:sheetDrag={peekDrag}
 				onclick={() => (qs.isModalOpen = true)}
@@ -136,12 +138,7 @@
 	{/if}
 {/snippet}
 
-<QuizDock
-	surface="mobile"
-	source="mobile"
-	above={rationalePeek}
-	celebrate={qs.checkResult === 'Correct!'}
-/>
+<QuizDock {above} celebrate={qs.checkResult === 'Correct!'} />
 
 <Sheet bind:open={qs.isModalOpen} title="Rationale" expandable width="sm:max-w-xl">
 	{#if canShowRationale}

@@ -314,10 +314,10 @@ body {
 	padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* Fixed bottom bars: clear the home indicator, and ride above the keyboard when it is open. */
-@utility bottom-dock {
-	bottom: var(--keyboard-inset, 0px);
-	padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+/* Study screens keep Previous and Next in the bottom right corner, so toasts sit above them. */
+:root:has([data-study-footer]) [data-sonner-toaster][data-y-position='bottom'] {
+	--offset-bottom: 5.5rem !important;
+	--mobile-offset-bottom: 5rem !important;
 }
 
 /* iOS zooms the page into any field smaller than 16px when it gets focus. */
@@ -404,59 +404,6 @@ body {
 @utility font-display {
 	font-family: var(--font-brand);
 	letter-spacing: -0.025em;
-}
-
-/*
- * Quiz dock: a slab of liquid glass. A bright specular top edge, a frosted body, and a faint primary
- * glow rising from beneath give it depth without any drop shadow.
- */
-@utility dock-glass {
-	isolation: isolate;
-	background:
-		linear-gradient(
-			to bottom,
-			color-mix(in oklab, white 40%, transparent),
-			color-mix(in oklab, white 8%, transparent)
-		),
-		color-mix(in oklab, var(--background) 72%, transparent);
-	backdrop-filter: blur(14px) saturate(1.3);
-	-webkit-backdrop-filter: blur(14px) saturate(1.3);
-	border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
-	box-shadow:
-		inset 0 1px 0 color-mix(in oklab, white 80%, transparent),
-		inset 0 -1px 0 color-mix(in oklab, var(--foreground) 5%, transparent);
-	&::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		border-radius: inherit;
-		pointer-events: none;
-		background: radial-gradient(
-			70% 140% at 50% 135%,
-			color-mix(in oklab, var(--primary) 10%, transparent),
-			transparent 72%
-		);
-	}
-	/* Dark: nearly the page colour, so the island sits in the scene rather than glowing on top of it. */
-	[data-theme='dark'] & {
-		background:
-			linear-gradient(
-				to bottom,
-				color-mix(in oklab, white 5%, transparent),
-				color-mix(in oklab, white 1%, transparent)
-			),
-			color-mix(in oklab, var(--background) 86%, transparent);
-		border-color: color-mix(in oklab, white 8%, transparent);
-		box-shadow: inset 0 1px 0 color-mix(in oklab, white 9%, transparent);
-	}
-	[data-theme='dark'] &::before {
-		background: radial-gradient(
-			70% 140% at 50% 135%,
-			color-mix(in oklab, var(--primary) 6%, transparent),
-			transparent 72%
-		);
-	}
 }
 
 /* Public-site graph paper: fades out toward the edges so content stays readable. */

@@ -47,14 +47,13 @@
 
 {#if visible && qs?.checkResult}
 	<div
-		class="fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)] z-[70] flex justify-center px-3 touch-pan-y pointer-events-none"
+		class="pointer-events-none flex justify-center px-3 pb-3"
 		in:scale={{ start: 0.9, duration: 180, easing: backOut }}
 		out:fade={{ duration: 240 }}
 	>
 		<div
 			role="alert"
-			class="max-w-[92vw] rounded-full px-4 py-2.5 shadow-lg sm:px-6 sm:py-3 {qs.checkResult ===
-			'Correct!'
+			class="max-w-[92vw] rounded-full px-4 py-2.5 sm:px-6 sm:py-3 {qs.checkResult === 'Correct!'
 				? 'bg-success text-success-foreground'
 				: 'bg-error text-error-foreground'}"
 		>

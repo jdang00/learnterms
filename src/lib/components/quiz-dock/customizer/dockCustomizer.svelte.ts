@@ -11,10 +11,10 @@ import {
 	insertIntoDock,
 	matchPreset,
 	phoneRowFit,
-	quickAddIndex,
 	removeFromDock,
 	removeTool,
 	sameDock,
+	STEP_IDS,
 	withTools,
 	type DockConfig,
 	type DockDisplay,
@@ -56,8 +56,8 @@ const DIVIDER_ENTRY: PaletteEntry = {
 	badge: TONE_BADGE.neutral
 };
 
-// Keys of dock items a typical phone moves into More to keep its one row.
-const PHONE_PREVIEW_WIDTH = 375;
+// Room for tools on a 375px phone, beside Previous and Next.
+const PHONE_ROW_WIDTH = 264;
 
 type Registry = ReturnType<typeof getQuizCommands>;
 type Preferences = ReturnType<typeof getDockPreferences>;
@@ -114,7 +114,7 @@ export class DockCustomizerState {
 
 	available = $derived.by(() =>
 		Object.values(this.registry?.commands ?? {}).filter(
-			(command) => command.available?.() !== false
+			(command) => command.available?.() !== false && !STEP_IDS.includes(command.id)
 		)
 	);
 
@@ -152,12 +152,12 @@ export class DockCustomizerState {
 		else this.commit(next);
 	}
 
-	private addToHome(id: string, itemsIndex: number) {
+	private addToHome(id: string) {
 		const zone = homeZoneFor(id);
 		this.commit(
 			insertIntoDock(
 				this.config,
-				{ zone, index: zone === 'items' ? itemsIndex : this.config[zone].length },
+				{ zone, index: this.config[zone].length },
 				id,
 				this.registry?.get(id)?.defaultDisplay ?? 'icon'
 			)
@@ -170,7 +170,7 @@ export class DockCustomizerState {
 			if (this.selection?.id === id) this.selected = null;
 			return;
 		}
-		this.addToHome(id, quickAddIndex(this.config));
+		this.addToHome(id);
 	}
 
 	acceptsOverflow(id: string) {
@@ -238,7 +238,7 @@ export class DockCustomizerState {
 		const without = removeFromDock(this.config, selection.zone, selection.index);
 		const next = insertIntoDock(
 			without,
-			{ zone, index: zone === 'items' ? quickAddIndex(without) : without[zone].length },
+			{ zone, index: without[zone].length },
 			selection.id,
 			this.registry?.get(selection.id)?.defaultDisplay ?? 'icon'
 		);
@@ -276,7 +276,7 @@ export class DockCustomizerState {
 			);
 			return;
 		}
-		this.addToHome(id, this.config.items.length);
+		this.addToHome(id);
 	}
 
 	toggleMore() {
@@ -416,22 +416,15 @@ export class DockCustomizerState {
 	itemsView = $derived(this.withPlaceholder(this.config.items, 'items'));
 	overflowView = $derived(this.withPlaceholder(this.config.overflow, 'overflow'));
 	toolsView = $derived(this.withPlaceholder(this.config.tools, 'tools'));
-	itemIds = $derived(this.config.items.map((item) => item.id));
 
 	foldedOnPhone = $derived.by(() => {
 		if (this.preview !== 'mobile') return [] as string[];
-		const middle = this.config.items.filter(
-			(item) => item.id !== DIVIDER_ID && item.id !== 'previous' && item.id !== 'next'
-		);
-		const navButtons = this.config.items.filter(
-			(item) => item.id === 'previous' || item.id === 'next'
-		).length;
+		const items = this.config.items.filter((item) => item.id !== DIVIDER_ID);
 		const fit = phoneRowFit(
-			middle.map((item) => ({ id: item.id, passive: isPassive(this.registry?.get(item.id)) })),
-			PHONE_PREVIEW_WIDTH,
-			navButtons
+			items.map((item) => ({ id: item.id, passive: isPassive(this.registry?.get(item.id)) })),
+			PHONE_ROW_WIDTH
 		);
-		return middle.filter((_, index) => !fit.has(index)).map((item) => item.key);
+		return items.filter((_, index) => !fit.has(index)).map((item) => item.key);
 	});
 
 	foldedNames = $derived(

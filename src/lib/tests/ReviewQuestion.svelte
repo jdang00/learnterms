@@ -28,16 +28,17 @@
 		<div class="flex flex-row justify-between items-start mb-1">
 			<div>
 				<div class="text-xs text-foreground/40 font-medium">
-					Question {review.selectedOriginalIndex + 1} of {review.reviewEntries.length}
-					{#if review.reviewFilter !== 'all'}
-						<span class="text-foreground/30 mx-1">·</span>
-						<span>Filtered {review.selectedIndex + 1} of {review.filteredReviewEntries.length}</span
-						>
-					{/if}
-					{#if selectedItem.moduleTitle}
-						<span class="text-foreground/30 mx-1">·</span>
-						<span>{selectedItem.moduleTitle}</span>
-					{/if}
+					<span class="max-lg:hidden">
+						Question {review.selectedOriginalIndex + 1} of {review.reviewEntries.length}
+						{#if review.reviewFilter !== 'all'}
+							<span class="text-foreground/30 mx-1">·</span>
+							Filtered {review.selectedIndex + 1} of {review.filteredReviewEntries.length}
+						{/if}
+						{#if selectedItem.moduleTitle}
+							<span class="text-foreground/30 mx-1">·</span>
+						{/if}
+					</span>
+					{selectedItem.moduleTitle}
 				</div>
 				<div class="mt-1.5">
 					<Badge
@@ -191,7 +192,7 @@
 
 		<!-- Rationale -->
 		{#if hasRationale(selectedItem.question)}
-			<Card.Root class="mt-6 ms-2 py-0 shadow-xl">
+			<Card.Root class="mt-6 ms-2 py-0 shadow-none">
 				<Card.Content class="p-8">
 					<h3 class="text-base font-semibold">Rationale</h3>
 					<div class="tiptap-content text-sm text-foreground/80">

@@ -54,7 +54,7 @@
 	<Spec
 		title="Check result"
 		src="ResultBanner"
-		note="The pill that drops in after Check on a quiz question."
+		note="The pill above the footer after Check on a quiz question."
 	>
 		<div class="flex flex-wrap gap-2">
 			<Button size="sm" variant="soft" tone="success" onclick={() => check('Correct!')}
@@ -64,7 +64,7 @@
 				>Incorrect</Button
 			>
 		</div>
-		<ResultBanner bind:qs={banner} />
+		<div class="h-16 pt-3"><ResultBanner bind:qs={banner} /></div>
 	</Spec>
 
 	<Spec title="Progress" src={['ui/progress', 'ui/radial-progress']}>

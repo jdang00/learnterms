@@ -1,7 +1,7 @@
 import type { FunctionReturnType } from 'convex/server';
 import type { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import type { NavigatorItem } from '#lib/components/QuestionNavigatorSheet.svelte';
+import type { NavigatorItem } from '#lib/components/study/navigator.js';
 import { sanitizeHtml } from '#lib/utils/sanitizeHtml.js';
 import { getErrorText } from '#lib/utils/errorHandling.js';
 
@@ -120,8 +120,6 @@ export class AttemptRunnerState {
 	submitError = $state<string | null>(null);
 	isSubmitting = $state(false);
 	autoSubmitTriggered = $state(false);
-	/** Bumped when navigation should scroll the current question button into view. */
-	scrollRequest = $state(0);
 
 	private syncTimeout: number | null = null;
 	private lastTickAt = 0;
@@ -334,28 +332,23 @@ export class AttemptRunnerState {
 		return this.bundle?.items?.[this.currentIndex] ?? null;
 	}
 
-	private moved() {
-		this.saveCache();
-		this.scrollRequest += 1;
-	}
-
 	nextQuestion() {
 		const items = this.bundle?.items;
 		if (!items) return;
 		this.currentIndex = Math.min(this.currentIndex + 1, items.length - 1);
-		this.moved();
+		this.saveCache();
 	}
 
 	previousQuestion() {
 		this.currentIndex = Math.max(this.currentIndex - 1, 0);
-		this.moved();
+		this.saveCache();
 	}
 
 	jumpToQuestion(index: number) {
 		const len = this.bundle?.items?.length ?? 0;
 		if (index < 0 || index >= len) return;
 		this.currentIndex = index;
-		this.moved();
+		this.saveCache();
 	}
 
 	// ── derived views ────────────────────────────────────────────────────────

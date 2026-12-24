@@ -69,7 +69,9 @@
 
 	// These screens have their own top bar on phones.
 	const immersive = $derived(
-		/^\/classes\/[^/]+\/(modules\/[^/]+|tests\/(?!new\/?$)[^/]+)\/?$/.test(page.url.pathname) ||
+		/^\/classes\/[^/]+\/(modules\/[^/]+|tests\/(?!new\/?$)[^/]+(\/results)?)\/?$/.test(
+			page.url.pathname
+		) ||
 			page.url.pathname.startsWith('/study-space') ||
 			/^\/admin\/question-studio\/?$/.test(page.url.pathname)
 	);

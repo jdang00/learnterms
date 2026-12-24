@@ -79,14 +79,14 @@
 			? 'h-[72dvh]'
 			: 'h-[58dvh]'} {open
 		? 'translate-y-0 md:translate-x-0 lg:w-[22rem]'
-		: 'translate-y-full md:translate-y-0 md:translate-x-full lg:w-0 lg:translate-x-0 lg:-ms-8'}"
+		: 'translate-y-full md:translate-y-0 md:translate-x-full lg:w-0 lg:translate-x-0'}"
 	style:translate={dragOffset ? `0 ${dragOffset}px` : undefined}
 	style:transition={dragOffset
 		? 'none'
-		: 'translate 300ms ease-out, width 300ms ease-out, margin 300ms ease-out, height 200ms ease-out'}
+		: 'translate 300ms ease-out, width 300ms ease-out, height 200ms ease-out'}
 >
 	<div
-		class="flex h-full flex-col rounded-t-3xl border border-b-0 border-border bg-background shadow-[0_-8px_30px_rgb(0_0_0/0.12)] md:rounded-3xl md:border-b md:shadow-xl lg:w-[22rem] lg:shadow-none"
+		class="flex h-full flex-col rounded-t-3xl border border-b-0 border-border bg-background md:rounded-3xl md:border-b lg:w-[22rem] lg:rounded-none lg:border-y-0 lg:border-r-0"
 		style="padding-bottom: env(safe-area-inset-bottom, 0px);"
 	>
 		<header class="px-5 pt-2 pb-2 md:pt-4" use:sheetDrag={drag}>

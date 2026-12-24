@@ -10,7 +10,7 @@ import {
 	dockItem,
 	insertIntoDock,
 	matchPreset,
-	quickAddIndex,
+	phoneRowFit,
 	removeFromDock,
 	removeTool,
 	sanitizeDock,
@@ -77,14 +77,34 @@ test('removeTool clears a tool from either zone', () => {
 	expect(dockHas(removeTool(config, 'a'), 'a')).toBe(false);
 });
 
-test('quick-added tools land before the navigation cluster', () => {
-	const config: DockConfig = {
-		items: [dockItem('check'), dockItem(DIVIDER_ID), dockItem('previous'), dockItem('next')],
-		overflow: [],
-		tools: []
-	};
-	expect(quickAddIndex(config)).toBe(1);
-	expect(quickAddIndex({ items: [dockItem('check')], overflow: [], tools: [] })).toBe(1);
+test('layouts saved with previous and next hand them to the footer', () => {
+	const saved = (items: string[]) =>
+		sanitizeDock({ items: items.map((id) => ({ id })), overflow: ['next'], tools: [] });
+	expect(ids(saved(['check', 'flag', DIVIDER_ID, 'previous', 'next']))).toEqual(['check', 'flag']);
+	expect(ids(saved(['previous', 'next', 'check']))).toEqual(['check']);
+	expect(saved(['check']).overflow).toEqual([]);
+	// A divider the user just placed at the end survives a round trip.
+	expect(ids(saved(['check', DIVIDER_ID]))).toEqual(['check', DIVIDER_ID]);
+	const classic = sanitizeDock({
+		items: [
+			{ id: 'clear', display: 'label' },
+			{ id: 'check', display: 'label' },
+			{ id: 'flag', display: 'icon' },
+			{ id: 'shuffle', display: 'both' },
+			{ id: DIVIDER_ID, display: 'icon' },
+			{ id: 'previous', display: 'icon' },
+			{ id: 'next', display: 'icon' }
+		],
+		overflow: []
+	});
+	expect(matchPreset(classic)).toBe('classic');
+});
+
+test('phones keep Check and fold what does not fit into More', () => {
+	const row = ['clear', 'check', 'flag', 'shuffle'].map((id) => ({ id, passive: false }));
+	expect([...phoneRowFit(row, 264)]).toEqual([0, 1, 2]);
+	expect([...phoneRowFit(row, 400)]).toEqual([0, 1, 2, 3]);
+	expect([...phoneRowFit(row, 160)]).toEqual([1]);
 });
 
 test('presets are recognised, and any edit becomes a custom layout', () => {

@@ -3,82 +3,36 @@
 
 	export const meta: ShowcaseMeta = {
 		title: 'ExamHard theme',
-		summary:
-			'Third theme mode that restyles quiz and test surfaces after the exam client students test in.',
-		updated: '2026-12-09',
+		summary: 'Third theme mode: exam-client colors, type and corners over the shared study layout.',
+		updated: '2026-12-24',
 		sources: [
 			'src/styles/examhard.css',
 			'src/lib/theme.svelte.ts',
 			'src/lib/components/ThemeToggle.svelte',
 			'src/lib/components/AnswerOptions.svelte',
-			'src/lib/tests/AttemptNavigator.svelte'
+			'src/lib/components/study/QuestionCell.svelte',
+			'src/lib/components/study/StudyFooter.svelte'
 		]
 	};
 </script>
 
 <script lang="ts">
 	import Flag from '@lucide/svelte/icons/flag';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import AnswerOptions from '#lib/components/AnswerOptions.svelte';
-	import AttemptNavigator from '#lib/tests/AttemptNavigator.svelte';
+	import QuestionCell from '#lib/components/study/QuestionCell.svelte';
+	import StudyFooter from '#lib/components/study/StudyFooter.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { SegmentedControl } from '#lib/components/ui/segmented-control/index.js';
-	import type { AttemptRunnerState } from '#lib/tests/attempt.svelte.js';
 	import ShowcaseSection from '../ShowcaseSection.svelte';
-
-	const OPTIONS = [
-		{ id: 'a', text: 'Only epinephrine is involved in the fight-or-flight response.' },
-		{ id: 'b', text: 'Norepinephrine acts mainly on alpha receptors to hold blood pressure.' },
-		{ id: 'c', text: 'Norepinephrine is released only during stress.' },
-		{ id: 'd', text: 'Epinephrine is inhibitory at every receptor.' }
-	];
-
-	class OptionsFixture {
-		selected = $state<string[]>([]);
-		eliminated = $state<string[]>([]);
-		showSolution = $state(false);
-		solutionAutoRevealed = false;
-		constructor(selected: string[], eliminated: string[], showSolution = false) {
-			this.selected = selected;
-			this.eliminated = eliminated;
-			this.showSolution = showSolution;
-		}
-		getOrderedOptions = () => OPTIONS;
-		isOptionSelected = (id: string) => this.selected.includes(id);
-		isOptionEliminated = (id: string) => this.eliminated.includes(id);
-		isCorrect = (id: string) => id === 'b';
-		toggleOption = (id: string) => {
-			this.selected = this.selected.includes(id) ? [] : [id];
-		};
-		toggleElimination = (id: string) => {
-			this.eliminated = this.eliminated.includes(id)
-				? this.eliminated.filter((x) => x !== id)
-				: [...this.eliminated, id];
-		};
-	}
+	import { navigatorItems, OptionsFixture } from './studyFixtures.svelte';
 
 	let answering = $state(new OptionsFixture(['b'], ['c']));
 	let reviewed = $state(new OptionsFixture(['a'], [], true));
 
 	let current = $state(2);
-	const items = Array.from({ length: 10 }, (_, i) => ({ _id: `q${i}` }));
-	const responses: Record<string, { isFlagged: boolean; answered: boolean }> = {
-		q0: { isFlagged: true, answered: true },
-		q1: { isFlagged: false, answered: true },
-		q4: { isFlagged: true, answered: false },
-		q5: { isFlagged: false, answered: true }
-	};
-	const runner = $derived({
-		bundle: { items },
-		responses,
-		currentIndex: current,
-		scrollRequest: 0,
-		isAnswered: (item: { _id: string }) => responses[item._id]?.answered ?? false,
-		jumpToQuestion: (index: number) => (current = index)
-	} as unknown as AttemptRunnerState);
+	const items = navigatorItems(10);
 
 	let flagged = $state(false);
 	let view = $state('all');
@@ -104,39 +58,41 @@
 	</ShowcaseSection>
 
 	<ShowcaseSection
-		title="Question navigator"
-		note="Answered fills dark, current gets the blue ring, flagged shows a pennant. In the runner it becomes a fixed left column on wide screens."
+		title="Question circles"
+		note="Answered fills dark, current gets the blue ring, flagged shows a pennant."
 	>
-		<div class="[&_[data-exam-nav]]:flex">
-			<AttemptNavigator {runner} />
+		<div class="flex flex-wrap gap-4">
+			{#each items as item, index (item.id)}
+				<QuestionCell
+					number={index + 1}
+					status={item.status}
+					flagged={item.flagged}
+					current={index === current}
+					onclick={() => (current = index)}
+				/>
+			{/each}
 		</div>
 	</ShowcaseSection>
 
-	<ShowcaseSection
-		title="Footer controls"
-		note="Previous and Next pills; Flag turns amber when set."
-	>
-		<div data-dock="phone" class="flex flex-wrap items-center gap-3 p-4">
-			<Button variant="outline" size="sm">Clear</Button>
+	<ShowcaseSection title="Footer" note="Previous and Next are pills; Flag turns amber when set.">
+		<StudyFooter
+			label="Example controls"
+			previous={{ run: () => (current -= 1), disabled: current === 0 }}
+			next={{ run: () => (current += 1), disabled: current === items.length - 1 }}
+		>
+			<Button variant="outline" tone="neutral" class="h-11">Clear</Button>
 			<Button
 				variant="outline"
 				shape="circle"
-				size="sm"
+				class="size-11"
 				data-command="flag"
 				aria-pressed={flagged}
 				aria-label="Flag for review"
 				onclick={() => (flagged = !flagged)}
 			>
-				<Flag size={16} />
+				<Flag size={18} />
 			</Button>
-			<span class="flex-1"></span>
-			<Button variant="outline" data-command="previous" data-display="both">
-				<ChevronLeft size={16} /> Previous
-			</Button>
-			<Button data-command="next" data-display="both">
-				Next <ChevronRight size={16} />
-			</Button>
-		</div>
+		</StudyFooter>
 	</ShowcaseSection>
 
 	<ShowcaseSection title="Primitives" note="Square 4px corners, Arial, flat fills.">

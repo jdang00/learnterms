@@ -19,8 +19,8 @@
 {#if kind === 'sidebar'}
 	{#if preview === 'desktop'}
 		<div
-			class="flex flex-col gap-2.5 {MOCK} p-3 pb-12 sm:col-start-1 sm:row-start-2"
-			aria-label="Sidebar"
+			class="flex flex-col gap-2.5 {MOCK} p-3 pb-12 sm:col-start-2 sm:row-start-2"
+			aria-label="Panel"
 		>
 			<span class="h-2 w-10 {BONE}"></span>
 			<span class="flex items-center gap-1.5">
@@ -37,7 +37,7 @@
 		</div>
 	{:else}
 		<div
-			class="mx-auto flex w-full max-w-[21rem] flex-col gap-2 {PHONE} px-4 pb-12 pt-4 sm:col-start-1 sm:row-start-2"
+			class="mx-auto flex w-full max-w-[21rem] flex-col gap-2 {PHONE} px-4 pb-12 pt-4 sm:col-start-2 sm:row-start-2"
 			aria-label="Phone"
 		>
 			<span
@@ -64,27 +64,29 @@
 	{/if}
 {:else if preview === 'desktop'}
 	<div
-		class="flex flex-col gap-2 {MOCK} p-3 pb-12 sm:col-start-2 sm:row-start-2"
+		class="flex gap-3 overflow-hidden {MOCK} pb-12 sm:col-start-1 sm:row-start-2"
 		aria-label="Question"
 	>
-		<span class="mb-1 flex gap-1 overflow-hidden rounded-full border border-foreground/10 p-1">
-			{#each { length: 12 }, i (i)}
+		<span class="flex flex-col items-center gap-1.5 border-r border-foreground/10 p-2">
+			{#each { length: 6 }, i (i)}
 				<span
-					class="size-3.5 shrink-0 rounded-full {i === 3
+					class="size-3.5 shrink-0 rounded-full {i === 2
 						? 'bg-foreground/15'
 						: 'bg-foreground/[0.06]'}"
 				></span>
 			{/each}
 		</span>
-		<span class="h-2.5 w-11/12 {BONE}"></span>
-		<span class="mb-1 h-2.5 w-2/3 {BONE}"></span>
-		{#each { length: 2 }, i (i)}
-			{@render optionBone([45, 30][i])}
-		{/each}
+		<span class="flex flex-1 flex-col gap-2 py-3 pe-3">
+			<span class="h-2.5 w-11/12 {BONE}"></span>
+			<span class="mb-1 h-2.5 w-2/3 {BONE}"></span>
+			{#each { length: 2 }, i (i)}
+				{@render optionBone([45, 30][i])}
+			{/each}
+		</span>
 	</div>
 {:else}
 	<div
-		class="mx-auto flex w-full max-w-[21rem] flex-col gap-2 {PHONE} px-4 pb-12 pt-4 sm:col-start-2 sm:row-start-2"
+		class="mx-auto flex w-full max-w-[21rem] flex-col gap-2 {PHONE} px-4 pb-12 pt-4 sm:col-start-1 sm:row-start-2"
 		aria-label="Phone"
 	>
 		<span class="h-2.5 w-full {BONE}"></span>

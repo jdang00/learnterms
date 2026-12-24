@@ -16,7 +16,7 @@
 	import QuizPreviewReplica from '#lib/components/landing/QuizPreviewReplica.svelte';
 	import ReviewsShowcase from '#lib/components/landing/ReviewsShowcase.svelte';
 	import BrandLogo from '#lib/components/BrandLogo.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import QuestionCell from '#lib/components/study/QuestionCell.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -156,7 +156,7 @@
 							learnterms.com/classes
 						</div>
 					</div>
-					<div class="overflow-visible border-t border-border bg-background pb-10">
+					<div class="overflow-visible border-t border-border bg-background">
 						<QuizPreviewReplica />
 					</div>
 				</div>
@@ -202,29 +202,16 @@
 							</label>
 						</div>
 						<div class="flex-1 p-3">
-							<!-- Same buttons as the question strip above each quiz. -->
 							<div class="flex flex-wrap gap-3">
 								{#each visibleQuestions as q (q.id)}
-									<div class="relative inline-flex">
-										{#if q.flagged}
-											<Badge
-												tone="warning"
-												variant="solid"
-												size="xs"
-												class="absolute -top-1 -left-1 z-[1]"
-											></Badge>
-										{/if}
-										<Button
-											variant={q.id === flagActiveQ || q.answered ? 'soft' : 'outline'}
-											tone={q.id === flagActiveQ ? 'primary' : q.answered ? 'accent' : 'neutral'}
-											shape="circle"
-											class="flag-q-btn"
-											aria-label="{q.flagged ? 'Unflag' : 'Flag'} question {q.id}"
-											onclick={() => toggleFlag(q.id)}
-										>
-											{q.id}
-										</Button>
-									</div>
+									<QuestionCell
+										number={q.id}
+										status={q.answered ? 'answered' : 'unanswered'}
+										flagged={q.flagged}
+										current={q.id === flagActiveQ}
+										label="{q.flagged ? 'Unflag' : 'Flag'} question {q.id}"
+										onclick={() => toggleFlag(q.id)}
+									/>
 								{/each}
 							</div>
 						</div>
@@ -913,16 +900,6 @@
 			opacity: 1;
 			transform: scale(1);
 		}
-	}
-
-	/* Flag button hover/active */
-	.flag-q-btn {
-		cursor: pointer;
-		user-select: none;
-	}
-
-	.flag-q-btn:active {
-		transform: scale(0.93);
 	}
 
 	/* Keyboard option highlight */

@@ -1,11 +1,10 @@
 /*
  * ExamHard theme: LearnTerms dressed as the exam app students sit their real tests in.
- * Function is untouched; tokens carry most of it, and the rest keys off data-slot and the
- * data-exam-* / data-quiz-* hooks on the quiz and test screens.
+ * Every theme shares the study layout (StudyShell), so this file is only the skin: tokens carry
+ * most of it, and the rest keys off data-slot and the data-study-* / data-quiz-* hooks.
  *
- * The look: a slate header with white type, Arial throughout, 4px controls, a column of
- * numbered circles down the left, pill answer choices, a Tool Kit panel on the right, and a
- * pale blue footer holding Previous and Next.
+ * The look: a slate header with white type, Arial throughout, 4px controls, grey and pale blue
+ * chrome around the question, dark answered circles, and pennant flags.
  */
 
 /* html[...] outranks the base :root block, which loads after this file. */
@@ -74,11 +73,8 @@ html[data-theme='examhard'],
 	--exam-nav: #f2f3f6;
 	--exam-tool: #f8f9fb;
 	--exam-footer: #d8e7ec;
-	--exam-footer-h: 4.25rem;
-	--exam-nav-w: 5.5rem;
 	--exam-option: #f7f7f7;
 	--exam-option-line: #93999d;
-	--exam-selected: #e3f3fb;
 	--exam-answered: #3e484e;
 	--exam-current: #64badc;
 	--exam-flag: #e9a046;
@@ -204,124 +200,65 @@ html[data-theme='examhard'],
 	}
 }
 
-/* ---------- Exam screen layout (desktop) ---------- */
+/* ---------- Study chrome ---------- */
 
-@media (width >= 64rem) {
-	/* Tool Kit moves to the right edge; the question owns the left. */
-	[data-theme='examhard'] [data-exam-shell] {
-		gap: 0;
-		padding: 0 0 var(--exam-footer-h);
+[data-theme='examhard'] [data-study-nav] {
+	background: var(--exam-nav);
+}
+
+[data-theme='examhard'] [data-study-panel] {
+	background: var(--exam-tool);
+}
+
+[data-theme='examhard'] [data-study-footer] {
+	background: var(--exam-footer);
+}
+
+/* ---------- Question circles ---------- */
+
+[data-theme='examhard'] [data-question-cell] {
+	border: 1.5px solid var(--exam-option-line);
+	font-weight: 400;
+	&[data-status='unanswered'] {
+		background: transparent;
+		color: var(--foreground);
 	}
-
-	/* Side panels cancel the default gap with a negative margin; there is no gap here. */
-	[data-theme='examhard'] [data-exam-shell] > aside {
-		margin-inline-start: 0;
+	&[data-status='answered'] {
+		border-color: var(--exam-answered);
+		background: var(--exam-answered);
+		color: #ffffff;
 	}
-
-	[data-theme='examhard'] [data-exam-toolkit] {
-		order: 3;
-		border-radius: 0;
-		border-width: 0 0 0 1px;
-		background: var(--exam-tool);
-		backdrop-filter: none;
+	&[data-status='correct'] {
+		border-color: var(--success);
+	}
+	&[data-status='incorrect'] {
+		border-color: var(--error);
+	}
+	/* Current outranks every state: a blue ring on white. */
+	&[data-current] {
+		border: 3px solid var(--exam-current);
+		background: #ffffff;
+		color: var(--foreground);
+		font-weight: 700;
 		box-shadow: none;
 	}
+}
 
-	[data-theme='examhard'] [data-exam-main] {
-		padding: 1.5rem 2rem 6rem calc(var(--exam-nav-w) + 2rem);
+@media (width >= 64rem) {
+	[data-theme='examhard'] [data-study-nav] [data-question-cell] {
+		width: 2.75rem;
+		height: 2.75rem;
 	}
-
-	[data-theme='examhard'] [data-exam-toolbar] {
-		padding-bottom: 0;
-	}
-
-	/* The navigator becomes the numbered column pinned down the left edge. */
-	[data-theme='examhard'] [data-exam-main] > :is([data-exam-nav-wrap], [data-exam-nav]) {
-		position: fixed;
-		z-index: 30;
-		top: 4rem;
-		bottom: var(--exam-footer-h);
-		left: 0;
-		width: var(--exam-nav-w);
-		background: var(--exam-nav);
-		border-right: 1px solid var(--line);
-	}
-
-	[data-theme='examhard'] [data-exam-nav] {
-		flex-direction: column;
-		align-items: center;
-		gap: 1rem;
-		height: 100%;
-		min-height: 0;
-		max-height: none;
-		padding: 1.25rem 0 1.5rem;
-		overflow: hidden auto;
-		border: 0;
-		border-radius: 0;
-		scrollbar-width: thin;
-		& > * {
-			margin: 0 !important;
-		}
-	}
-}
-
-/* ---------- Navigator circles ---------- */
-
-[data-theme='examhard'] [data-exam-nav] [data-exam-nav-item] > [data-slot='button'] {
-	width: 2.75rem;
-	height: 2.75rem;
-	border: 1.5px solid var(--exam-option-line);
-	background: transparent;
-	color: var(--foreground);
-	font-size: 0.8125rem;
-	font-weight: 400;
-	box-shadow: none;
-	--tw-ring-shadow: 0 0 #0000;
-	--tw-ring-offset-shadow: 0 0 #0000;
-}
-
-[data-theme='examhard'] [data-exam-nav] [data-exam-nav-item][data-answered] > [data-slot='button'] {
-	border-color: var(--exam-answered);
-	background: var(--exam-answered);
-	color: #ffffff;
-}
-
-/* Review: graded circles keep their green and red. */
-[data-theme='examhard'] [data-exam-nav-item][data-result='correct'] > [data-slot='button'] {
-	border-color: var(--success);
-	background: color-mix(in oklab, var(--success) 14%, #ffffff);
-	color: var(--success-ink);
-}
-
-[data-theme='examhard'] [data-exam-nav-item][data-result='incorrect'] > [data-slot='button'] {
-	border-color: var(--error);
-	background: color-mix(in oklab, var(--error) 12%, #ffffff);
-	color: var(--error-ink);
-}
-
-/* Current outranks answered: a blue ring on white, whatever its state. */
-[data-theme='examhard']
-	[data-exam-nav-item][data-current][data-current]
-	> :is([data-slot='button'], button) {
-	border: 3px solid var(--exam-current);
-	background: #ffffff;
-	color: var(--foreground);
-	font-weight: 700;
-	--tw-ring-shadow: 0 0 #0000;
-	--tw-ring-offset-shadow: 0 0 #0000;
-	box-shadow: 0 0 0 1px rgb(104 177 201 / 0.27);
 }
 
 /* Flags are the orange pennant on the circle's shoulder. */
-[data-theme='examhard'] [data-exam-nav-item] [data-exam-flag] {
+[data-theme='examhard'] [data-question-flag] {
 	inset: -0.45rem -0.55rem auto auto;
 	width: 1.1rem;
 	height: 1.1rem;
-	translate: none;
 	border-radius: 0;
 	background: var(--exam-flag);
 	box-shadow: none;
-	--tw-ring-shadow: 0 0 #0000;
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h2v20H4zM7 3h13l-3.5 5L20 13H7z'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
@@ -329,131 +266,50 @@ html[data-theme='examhard'],
 /* ---------- Answer choices ---------- */
 
 [data-theme='examhard'] [data-quiz-option] {
-	border-radius: 9999px;
-	border-color: var(--exam-option-line);
+	--muted: var(--exam-option);
+	--line: var(--exam-option-line);
 	border-width: 1px;
-	background: var(--exam-option);
-	color: var(--foreground);
+	border-radius: 9999px;
 	min-height: 3.75rem;
-	transition:
-		background-color 120ms,
-		border-color 120ms,
-		box-shadow 120ms;
-	&:hover:not([data-eliminated]) {
-		border-color: var(--exam-current);
-	}
-}
-
-[data-theme='examhard'] [data-quiz-option][data-selected]:not([data-result]) {
-	border-color: #3499c5;
-	background: var(--exam-selected);
-	box-shadow: inset 0 0 0 1px #3499c5;
-	color: #173d53;
-}
-
-/* Revealed answers match Light and Dark: green on correct, red on the rest.
-   An auto-reveal keeps only the green flash from AnswerOptions. */
-[data-theme='examhard'] [data-quiz-option][data-result='correct']:not([data-reveal='auto']) {
-	border-color: var(--success);
-	background: color-mix(in oklab, var(--success) 9%, var(--exam-option));
-	box-shadow: inset 0 0 0 1px var(--success);
-}
-
-[data-theme='examhard'] [data-quiz-option][data-result='incorrect']:not([data-reveal='auto']) {
-	border-color: var(--error);
-	box-shadow: inset 0 0 0 1px var(--error);
-	&[data-selected] {
-		background: color-mix(in oklab, var(--error) 8%, var(--exam-option));
-	}
+	color: var(--foreground);
 }
 
 [data-theme='examhard'] [data-quiz-option] [data-slot='checkbox'] {
 	width: 1.25rem;
 	height: 1.25rem;
-	border-radius: 9999px;
 	border: 1.5px solid var(--muted-foreground);
+	border-radius: 9999px;
 	background: #ffffff;
 	&[data-state='checked'] {
-		border-color: #3499c5;
-		background: #3499c5;
-		color: #ffffff;
+		border-color: var(--primary);
+		background: var(--primary);
 	}
-}
-
-[data-theme='examhard'] [data-quiz-option] [data-option-letter] {
-	font-weight: 700;
 }
 
 /* The cross-out control sits in its own ruled cell, as in the exam. */
 [data-theme='examhard'] [data-quiz-option] [data-option-eliminate] {
+	border: 0;
+	border-inline-start: 1px solid var(--line);
 	border-radius: 0;
-	box-shadow: -1px 0 0 var(--line);
 	color: var(--muted-foreground);
 }
 
-/* ---------- Footer: the pale blue bar with Previous and Next ---------- */
-
-@media (width >= 48rem) {
-	[data-theme='examhard'] [data-dock='island'] {
-		left: 0;
-		right: 0;
-		bottom: 0;
-		width: auto;
-		min-height: var(--exam-footer-h);
-		margin: 0;
-		padding: 0.625rem 1.5rem;
-		justify-content: flex-start;
-		gap: 0.625rem;
-		border-radius: 0;
-		border: 0;
-		border-top: 1px solid var(--line);
-		background: var(--exam-footer);
-		box-shadow: none;
-		backdrop-filter: none;
-		&::before {
-			display: none;
-		}
-	}
-}
-
-[data-theme='examhard'] [data-dock='phone'] {
-	border-radius: 0;
-	background: var(--exam-footer);
-	backdrop-filter: none;
-	box-shadow: none;
-	&::before {
-		display: none;
-	}
-}
-
-[data-theme='examhard'] [data-dock] [data-slot='button'] {
-	background-image: none;
-	box-shadow: none;
-	filter: none;
-	font-weight: 700;
-}
+/* ---------- Footer controls ---------- */
 
 [data-theme='examhard']
-	[data-dock]
+	[data-study-footer]
 	[data-slot='button']:is([data-variant='outline'], [data-variant='soft'], [data-variant='dash']) {
 	border: 1px solid var(--input);
 	background-color: #ffffff;
 	color: var(--foreground);
-}
-
-[data-theme='examhard']
-	[data-dock]
-	[data-slot='button']:is(
-		[data-variant='outline'],
-		[data-variant='soft'],
-		[data-variant='ghost']
-	):hover:not(:disabled) {
-	border-color: var(--exam-current);
-	background-color: color-mix(in oklab, var(--exam-current) 14%, #ffffff);
+	&:hover:not(:disabled) {
+		border-color: var(--exam-current);
+		background-color: color-mix(in oklab, var(--exam-current) 14%, #ffffff);
+	}
 }
 
 /* Flag Question: an outlined pill that turns amber once set. */
-[data-theme='examhard'] [data-slot='button'][data-command='flag'] {
+[data-theme='examhard'] [data-study-footer] [data-slot='button'][data-command='flag'] {
 	border: 2px solid #748591;
 	border-radius: 9999px;
 	background: transparent;
@@ -465,85 +321,15 @@ html[data-theme='examhard'],
 	}
 }
 
-[data-theme='examhard']
-	[data-dock]
-	[data-slot='button']:is(
-		[data-shape='segment-start'],
-		[data-shape='segment-end'],
-		[data-command='previous'],
-		[data-command='next']
-	) {
-	min-width: 8.25rem;
-	height: 2.75rem;
-	padding-inline: 1.75rem;
+/* Previous and Next are two separate pills. */
+[data-theme='examhard'] [data-study-footer] [data-slot='button'][data-step] {
 	border-radius: 9999px;
 	font-size: 1rem;
-	font-weight: 600;
-	aspect-ratio: auto;
-}
-
-/* Previous and Next sit together at the right end of the bar. */
-[data-theme='examhard']
-	[data-dock='island']
-	:is([data-shape='segment-start'], [data-command='previous']) {
-	margin-inline-start: auto;
-}
-
-[data-theme='examhard'] [data-dock] :is([data-shape='segment-end'], [data-command='next']) {
-	margin-inline-start: 0.75rem;
-}
-
-[data-theme='examhard']
-	[data-dock]
-	[data-slot='button']:is([data-shape='segment-start'], [data-command='previous']) {
-	border: 1px solid var(--muted-foreground);
-	background: transparent;
-	color: var(--foreground);
-}
-
-[data-theme='examhard']
-	[data-dock]
-	[data-slot='button']:is([data-shape='segment-end'], [data-command='next']) {
-	border: 0;
-	background: var(--foreground);
-	color: var(--background);
-	&:hover:not(:disabled) {
-		background: #000000;
+	&[data-step='previous'] {
+		border-color: var(--muted-foreground);
+		background: transparent;
 	}
-}
-
-/* Icon-only arrows read as words, as they do in the exam. */
-[data-theme='examhard']
-	[data-dock='island']
-	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
-		[data-shape='segment-start'],
-		[data-command='previous'],
-		[data-shape='segment-end'],
-		[data-command='next']
-	)
-	> svg {
-	display: none;
-}
-
-[data-theme='examhard']
-	[data-dock='island']
-	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
-		[data-shape='segment-start'],
-		[data-command='previous']
-	)::after {
-	content: 'Previous';
-}
-
-[data-theme='examhard']
-	[data-dock='island']
-	[data-slot='button']:not([data-display='label'], [data-display='both']):is(
-		[data-shape='segment-end'],
-		[data-command='next']
-	)::after {
-	content: 'Next';
-}
-
-/* Dividers are just space in the flat bar. */
-[data-theme='examhard'] [data-dock] > span[aria-hidden='true'] {
-	background: var(--line);
+	&[data-step='next'] {
+		margin-inline-start: 0.5rem;
+	}
 }

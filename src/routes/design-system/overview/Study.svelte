@@ -13,6 +13,8 @@
 	import ModuleProgress from '#lib/components/ModuleProgress.svelte';
 	import ModuleRow from '#lib/components/ModuleRow.svelte';
 	import ProgressRing from '#lib/components/ProgressRing.svelte';
+	import QuestionCell from '#lib/components/study/QuestionCell.svelte';
+	import { STATUS_LABEL, type NavigatorStatus } from '#lib/components/study/navigator.js';
 	import { showcases } from '../showcases';
 	import Category from './Category.svelte';
 	import Spec from './Spec.svelte';
@@ -151,6 +153,24 @@
 			<ProgressRing correct={58} review={17} label={75} />
 			<ProgressRing correct={100} review={0} label={100} />
 			<ProgressRing correct={0} review={0} label={0} />
+		</div>
+	</Spec>
+
+	<Spec
+		title="Question numbers"
+		src="study/QuestionCell"
+		note="The question column on desktop and the question sheet on phones."
+	>
+		<div class="flex flex-wrap gap-3">
+			{#each Object.keys(STATUS_LABEL) as status, i (status)}
+				<QuestionCell
+					number={i + 1}
+					status={status as NavigatorStatus}
+					flagged={i === 2}
+					current={i === 4}
+					onclick={() => {}}
+				/>
+			{/each}
 		</div>
 	</Spec>
 

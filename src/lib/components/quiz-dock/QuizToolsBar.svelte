@@ -164,7 +164,7 @@
 				role="toolbar"
 				aria-label="Exam tools"
 				tabindex="-1"
-				class="grid grid-cols-4 gap-1 rounded-2xl border border-border bg-muted/50 p-1"
+				class="grid grid-cols-3 gap-1 xl:grid-cols-4 rounded-2xl border border-border bg-muted/50 p-1"
 				onkeydown={handleToolbarKeydown}
 			>
 				{#each tools as command (command.id)}

@@ -103,41 +103,36 @@
 								class="dock-stage mx-5 mt-4 flex shrink-0 flex-col items-center gap-3 rounded-3xl border border-border/70 bg-muted/50 px-3 py-4 sm:mx-7 sm:max-h-[48dvh] sm:overflow-y-auto"
 							>
 								<!-- Mock cards sit on top; the editable zones break out below them, side by side. -->
-								<div class="grid w-full gap-x-3 sm:grid-cols-[minmax(11rem,14rem)_1fr]">
+								<div class="grid w-full gap-x-3 sm:grid-cols-[1fr_minmax(11rem,14rem)]">
 									<span
-										class="{CAPTION} mb-1.5 sm:col-start-1 sm:row-start-1 {customizer.preview ===
+										class="{CAPTION} mb-1.5 sm:col-start-2 sm:row-start-1 {customizer.preview ===
 										'mobile'
 											? 'text-center'
 											: ''}"
 										>{customizer.preview === 'desktop'
-											? 'Sidebar'
+											? 'Panel'
 											: 'Tools sheet, from the top bar'}</span
 									>
 									<StageMock kind="sidebar" preview={customizer.preview} />
-									<div class="relative z-10 -mt-9 px-2 sm:col-start-1 sm:row-start-3">
+									<div class="relative z-10 -mt-9 px-2 sm:col-start-2 sm:row-start-3">
 										<ToolsZone {customizer} />
 									</div>
 
 									<span
-										class="{CAPTION} mb-1.5 mt-4 sm:col-start-2 sm:row-start-1 sm:mt-0 {customizer.preview ===
+										class="{CAPTION} mb-1.5 mt-4 sm:col-start-1 sm:row-start-1 sm:mt-0 {customizer.preview ===
 										'mobile'
 											? 'text-center'
 											: ''}">Question</span
 									>
 									<StageMock kind="question" preview={customizer.preview} />
 									<div
-										class="relative z-10 -mt-9 flex items-start justify-center px-2 sm:col-start-2 sm:row-start-3"
+										class="relative z-10 -mt-9 flex items-start justify-center px-2 sm:col-start-1 sm:row-start-3"
 									>
 										<DockZone {customizer} />
 									</div>
 								</div>
 
-								<div class="grid w-full gap-3 sm:grid-cols-[minmax(11rem,14rem)_1fr]">
-									<span class="hidden sm:block"></span>
-									<div class="flex justify-center">
-										<OverflowZone {customizer} />
-									</div>
-								</div>
+								<OverflowZone {customizer} />
 
 								<SelectionInspector {customizer} syncError={Boolean(preferences.syncError)} />
 							</div>

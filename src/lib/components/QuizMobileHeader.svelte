@@ -5,52 +5,43 @@
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import Flag from '@lucide/svelte/icons/flag';
 	import ListRestart from '@lucide/svelte/icons/list-restart';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { cameFrom } from '#lib/utils/backNavigation.js';
 	import { hasRationale } from '#lib/utils/rationale.js';
-	import type { Doc } from '../../convex/_generated/dataModel';
+	import type { NavigatorItem } from './study/navigator.js';
 	import MobileStudyBar from './MobileStudyBar.svelte';
 	import ProgressRing from './ProgressRing.svelte';
-	import QuestionNavigatorSheet, { type NavigatorItem } from './QuestionNavigatorSheet.svelte';
+	import QuestionNavigatorSheet from './QuestionNavigatorSheet.svelte';
 	import QuizToolsBar from './quiz-dock/QuizToolsBar.svelte';
 
-	let { module, qs, classId, handleSelect, handleFilterToggle } = $props();
+	let {
+		module,
+		qs,
+		items,
+		onselect,
+		onback,
+		handleFilterToggle
+	}: {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- detached Convex query result
+		module: any;
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- QuizState, shared untyped with MainQuiz
+		qs: any;
+		items: NavigatorItem[];
+		onselect: (index: number) => void;
+		onback: () => void;
+		handleFilterToggle: (filter: 'flagged' | 'incomplete') => Promise<void> | void;
+	} = $props();
 	let navigatorOpen = $state(false);
 
 	const summary = $derived(qs.getCompletionSummary());
-	const statusById = $derived(
-		new Map<string, NavigatorItem['status']>(
-			summary.results.map((result: { questionId: string; status: NavigatorItem['status'] }) => [
-				result.questionId,
-				result.status
-			])
-		)
-	);
-	const filtered: Doc<'question'>[] = $derived(qs.getFilteredQuestions());
-	const items: NavigatorItem[] = $derived(
-		filtered.map((question) => {
-			const status = statusById.get(question._id) ?? 'unanswered';
-			return {
-				id: question._id,
-				status:
-					status === 'unanswered' && qs.liveInteractedQuestions.includes(question._id)
-						? 'answered'
-						: status,
-				flagged: qs.liveFlaggedQuestions.includes(question._id)
-			};
-		})
-	);
-	const position = $derived(Math.min(qs.currentQuestionIndex + 1, filtered.length));
+	const position = $derived(Math.min(qs.currentQuestionIndex + 1, items.length));
 	const subtitle = $derived(
-		!filtered.length
+		!items.length
 			? 'No questions'
 			: qs.showFlagged
-				? `${position} of ${filtered.length} flagged`
+				? `${position} of ${items.length} flagged`
 				: qs.showIncomplete
-					? `${position} of ${filtered.length} unanswered`
-					: `Question ${position} of ${filtered.length}`
+					? `${position} of ${items.length} unanswered`
+					: `Question ${position} of ${items.length}`
 	);
 	const ringPercent = (n: number) => (summary.total ? Math.round((n / summary.total) * 100) : 0);
 
@@ -76,11 +67,6 @@
 		}
 		if (canShowRationale) qs.isModalOpen = true;
 	}
-
-	async function goToModuleSelection() {
-		if (cameFrom('/classes')) history.back();
-		else await goto(resolve('/classes'), { state: { classId } });
-	}
 </script>
 
 <MobileStudyBar
@@ -88,7 +74,7 @@
 	emoji={module.data?.emoji || '📘'}
 	{subtitle}
 	backLabel="Back to modules"
-	onback={goToModuleSelection}
+	{onback}
 	onnavigate={() => (navigatorOpen = true)}
 >
 	{#snippet trailing()}
@@ -133,10 +119,7 @@
 	description="{summary.answered} of {summary.total} answered"
 	{items}
 	currentIndex={qs.currentQuestionIndex}
-	onselect={(index) => {
-		const question = filtered[index];
-		if (question) void handleSelect(question);
-	}}
+	{onselect}
 >
 	{#snippet filters()}
 		{@const flaggedCount = qs.liveFlaggedQuestions.length}

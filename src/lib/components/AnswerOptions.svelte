@@ -2,6 +2,7 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { cn } from '#lib/utils.js';
 	import { sanitizeHtml } from '#lib/utils/sanitizeHtml.js';
 	let { qs = $bindable(), currentlySelected, compact = false, allowElimination = true } = $props();
 
@@ -13,6 +14,18 @@
 	function handleEliminateOption(optionId: string) {
 		qs.toggleElimination(optionId);
 		qs.scheduleSave?.();
+	}
+
+	function lookFor(optionId: string) {
+		const selected = qs.isOptionSelected(optionId);
+		if (qs.showSolution) {
+			const correct = qs.isCorrect(optionId);
+			if (qs.solutionAutoRevealed) return correct ? 'flash-green' : '';
+			if (correct) return 'border-success bg-success/8';
+			return selected ? 'border-error bg-error/8' : 'border-error';
+		}
+		if (selected) return 'border-primary bg-primary/8 text-foreground';
+		return qs.isOptionEliminated(optionId) ? '' : 'hover:border-primary/60';
 	}
 
 	// Swipe an option left on a touch screen to cross it out (or bring it back).
@@ -80,26 +93,11 @@
 			{/if}
 			<label
 				data-quiz-option
-				data-selected={qs.isOptionSelected(option.id) || undefined}
-				data-eliminated={qs.isOptionEliminated(option.id) || undefined}
-				data-result={qs.showSolution
-					? qs.isCorrect(option.id)
-						? 'correct'
-						: 'incorrect'
-					: undefined}
-				data-reveal={qs.showSolution && qs.solutionAutoRevealed ? 'auto' : undefined}
-				class="relative w-full touch-pan-y cursor-pointer rounded-2xl sm:rounded-full flex items-center gap-1.5 text-foreground/60 border-border bg-muted transition-[color,background-color,border-color,translate] duration-200
-            {compact ? 'border p-1.5 md:p-2' : 'border-2 p-2 md:p-3'}
-            {qs.showSolution || qs.isOptionEliminated(option.id) ? '' : 'hover:border-primary/60'}
-            {qs.showSolution
-					? qs.isCorrect(option.id)
-						? qs.solutionAutoRevealed
-							? 'flash-green'
-							: 'border-success'
-						: qs.solutionAutoRevealed
-							? ''
-							: 'border-error'
-					: ''}"
+				class={cn(
+					'relative flex w-full cursor-pointer touch-pan-y items-center gap-1.5 rounded-2xl border-border bg-muted text-foreground/60 transition-[color,background-color,border-color,translate] duration-200 sm:rounded-full',
+					compact ? 'border p-1.5 md:p-2' : 'border-2 p-2 md:p-3',
+					lookFor(option.id)
+				)}
 				style:translate={offset ? `${offset}px 0` : undefined}
 				style:transition={offset ? 'none' : undefined}
 				onpointerdown={(event) => swipeDown(event, option.id)}
@@ -124,9 +122,7 @@
 						? 'ml-2 md:ml-3 my-2 md:my-3 text-xs md:text-sm'
 						: 'ml-3 md:ml-4 my-3 text-base'}"
 				>
-					<span class="font-semibold mr-2 select-none" data-option-letter
-						>{String.fromCharCode(65 + i)}.</span
-					>
+					<span class="font-semibold mr-2 select-none">{String.fromCharCode(65 + i)}.</span>
 					<!-- eslint-disable svelte/no-at-html-tags -->
 					<span
 						class="{qs.isOptionEliminated(option.id)
@@ -138,7 +134,7 @@
 
 				{#if allowElimination}
 					<div
-						class="flex items-center justify-center {compact
+						class="flex shrink-0 items-center justify-center {compact
 							? 'w-10 md:w-12 mr-1 md:mr-2'
 							: 'w-12 md:w-16 mr-2 md:mr-4'}"
 					>

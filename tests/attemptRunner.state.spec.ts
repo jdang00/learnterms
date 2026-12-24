@@ -107,7 +107,7 @@ test('a fill-in-the-blank text answer counts as answered through the adapter', (
 	expect(runner.answeredCount).toBe(0);
 });
 
-test('navigation stays in bounds and requests a scroll', () => {
+test('navigation stays in bounds', () => {
 	const { runner } = setup(bundle([item('i1'), item('i2')]));
 	runner.previousQuestion();
 	expect(runner.currentIndex).toBe(0);
@@ -115,7 +115,6 @@ test('navigation stays in bounds and requests a scroll', () => {
 	runner.nextQuestion();
 	expect(runner.currentIndex).toBe(1);
 	expect(runner.isLastQuestion).toBe(true);
-	expect(runner.scrollRequest).toBe(3);
 	runner.jumpToQuestion(5);
 	expect(runner.currentIndex).toBe(1);
 });
