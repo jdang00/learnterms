@@ -38,20 +38,18 @@
 		</p>
 
 		<div class="flex justify-between items-center">
-			<span>Shuffle options</span>
+			<span>Shuffle answers</span>
 			<Switch
 				checked={qs.optionsShuffleEnabled}
 				onCheckedChange={(checked) => qs.setOptionsShuffleEnabled(checked)}
-				aria-label="Shuffle options"
+				aria-label="Shuffle answers"
 			/>
 		</div>
-		<p class="-mt-2 text-xs text-foreground/70">
-			Randomize the order of answer choices across all questions.
-		</p>
+		<p class="-mt-2 text-xs text-foreground/70">Randomize the order of answer choices.</p>
 
 		{#if dockPreferences}
 			<div class="flex justify-between items-center">
-				<span>Quiz dock</span>
+				<span>Tools</span>
 				<Button
 					variant="soft"
 					tone="primary"
@@ -65,9 +63,6 @@
 					<span class="ml-1">Customize</span>
 				</Button>
 			</div>
-			<p class="-mt-2 text-xs text-foreground/70">
-				Choose which tools live in your dock and in the More menu.
-			</p>
 		{/if}
 
 		<div class="flex justify-between items-center">
@@ -86,7 +81,7 @@
 			</Button>
 		</div>
 		<p class="-mt-2 text-xs text-foreground/70">
-			Clears selections, eliminations, flags, and saved progress for this chapter.
+			Clears selections, eliminations, flags, and saved progress for this module.
 		</p>
 
 		<Collapsible.Root class="border-t border-border pt-3 pointer-coarse:hidden">

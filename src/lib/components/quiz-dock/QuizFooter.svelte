@@ -89,7 +89,7 @@
 					scope: 'question',
 					icon: Paperclip,
 					description: 'Images attached to this question',
-					label: () => 'View attachments',
+					label: () => 'Attachments',
 					visible: () => media.data.length > 0,
 					run: openAttachments
 				},

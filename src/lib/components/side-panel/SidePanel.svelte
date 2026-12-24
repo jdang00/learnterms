@@ -72,13 +72,14 @@
 <aside
 	bind:this={aside}
 	aria-label={title}
+	data-study-tools
 	inert={!open}
-	class="fixed bottom-(--keyboard-inset) left-0 right-0 z-[60] max-h-[calc(100dvh-var(--keyboard-inset)-0.5rem)] ease-out md:top-0 md:bottom-0 md:left-auto md:max-h-none md:z-40 md:h-auto md:w-full md:max-w-sm md:p-2 lg:static lg:z-auto lg:max-w-none lg:shrink-0 lg:overflow-hidden lg:p-0 {expanded
+	class="fixed bottom-(--keyboard-inset) left-0 right-0 z-[60] max-h-[calc(100dvh-var(--keyboard-inset)-0.5rem)] ease-out md:top-0 md:bottom-0 md:left-auto md:max-h-none md:z-40 md:h-auto md:w-full md:max-w-sm md:p-2 lg:static lg:z-auto lg:max-w-none lg:my-3 lg:shrink-0 lg:overflow-hidden lg:p-0 {expanded
 		? 'h-[92dvh]'
 		: tall
 			? 'h-[72dvh]'
 			: 'h-[58dvh]'} {open
-		? 'translate-y-0 md:translate-x-0 lg:w-[22rem]'
+		? 'translate-y-0 md:translate-x-0 lg:me-4 lg:w-[22rem]'
 		: 'translate-y-full md:translate-y-0 md:translate-x-full lg:w-0 lg:translate-x-0'}"
 	style:translate={dragOffset ? `0 ${dragOffset}px` : undefined}
 	style:transition={dragOffset
@@ -86,7 +87,7 @@
 		: 'translate 300ms ease-out, width 300ms ease-out, height 200ms ease-out'}
 >
 	<div
-		class="flex h-full flex-col rounded-t-3xl border border-b-0 border-border bg-background md:rounded-3xl md:border-b lg:w-[22rem] lg:rounded-none lg:border-y-0 lg:border-r-0"
+		class="flex h-full flex-col rounded-t-3xl border border-b-0 border-border bg-background md:rounded-3xl md:border-b lg:w-[22rem] lg:rounded-(--radius-surface)"
 		style="padding-bottom: env(safe-area-inset-bottom, 0px);"
 	>
 		<header class="px-5 pt-2 pb-2 md:pt-4" use:sheetDrag={drag}>

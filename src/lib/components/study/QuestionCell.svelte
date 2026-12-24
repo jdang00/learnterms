@@ -27,7 +27,7 @@
 	data-status={status}
 	data-current={current || undefined}
 	class={cn(
-		'relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-sm font-semibold tabular-nums outline-none transition-[scale,background-color] focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95',
+		'relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-lg font-semibold tabular-nums outline-none transition-[scale,background-color] focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95',
 		STATUS_FILL[status],
 		current && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
 		className
@@ -41,7 +41,7 @@
 	{#if flagged}
 		<span
 			data-question-flag
-			class="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-warning ring-2 ring-background"
+			class="absolute top-0 right-0 size-3 rounded-full bg-warning ring-2 ring-background"
 			aria-hidden="true"
 		></span>
 	{/if}

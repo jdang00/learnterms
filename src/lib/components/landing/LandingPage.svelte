@@ -156,7 +156,7 @@
 							learnterms.com/classes
 						</div>
 					</div>
-					<div class="overflow-visible border-t border-border bg-background">
+					<div class="overflow-clip rounded-b-(--radius-surface) border-t border-border">
 						<QuizPreviewReplica />
 					</div>
 				</div>

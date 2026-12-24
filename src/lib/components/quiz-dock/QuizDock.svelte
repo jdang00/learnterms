@@ -166,7 +166,7 @@
 				tone="neutral"
 				shape="circle"
 				class="size-11"
-				aria-label="More quiz options"
+				aria-label="More"
 				aria-haspopup="dialog"
 				onclick={() => (moreOpen = true)}
 			>
@@ -197,7 +197,7 @@
 							tone="neutral"
 							shape="circle"
 							class="size-11"
-							aria-label="More quiz options"
+							aria-label="More"
 							tooltip="More"
 						>
 							<ArrowUpWideNarrow size={19} />
@@ -252,9 +252,9 @@
 				tone="neutral"
 				shape="circle"
 				class="size-11 text-foreground/45 hover:text-foreground"
-				aria-label="Customize dock"
+				aria-label="Customize tools"
 				onclick={() => preferences.open()}
-				tooltip="Customize dock"
+				tooltip="Customize tools"
 			>
 				<SlidersHorizontal size={16} />
 			</Button>
@@ -323,7 +323,7 @@
 				preferences.open();
 			}}
 		>
-			<SlidersHorizontal size={16} /> Customize dock
+			<SlidersHorizontal size={16} /> Customize tools
 		</Button>
 	{/if}
 </Sheet>

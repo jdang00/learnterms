@@ -21,7 +21,7 @@
 		class="-ml-2 mb-3 text-foreground/60"
 		onclick={onBack}
 	>
-		<ArrowLeft size={13} /> Presets and quick tools
+		<ArrowLeft size={13} /> Presets
 	</Button>
 	{#each customizer.palette as section (section.title)}
 		<h3 class="mb-2 mt-4 label-caps">

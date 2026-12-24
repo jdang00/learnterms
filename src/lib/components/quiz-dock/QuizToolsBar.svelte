@@ -162,7 +162,7 @@
 			<div
 				bind:this={toolbar}
 				role="toolbar"
-				aria-label="Exam tools"
+				aria-label="Tools"
 				tabindex="-1"
 				class="grid grid-cols-3 gap-1 xl:grid-cols-4 rounded-2xl border border-border bg-muted/50 p-1"
 				onkeydown={handleToolbarKeydown}
@@ -181,7 +181,7 @@
 				class="flex h-14 w-full items-center justify-center rounded-2xl border border-dashed border-border text-xs text-foreground/50 hover:border-foreground/25"
 				onclick={customize}
 			>
-				Add study tools
+				Add tools
 			</button>
 		{/if}
 	</section>
@@ -190,7 +190,7 @@
 		<div
 			bind:this={toolbar}
 			role="toolbar"
-			aria-label="Exam tools"
+			aria-label="Tools"
 			aria-orientation="vertical"
 			tabindex="-1"
 			class="flex flex-col items-center gap-1 rounded-2xl border border-border bg-muted/50 p-1"
@@ -256,9 +256,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="py-4 text-sm text-foreground/60">
-				No tools yet. Add a calculator, notes, or highlighter.
-			</p>
+			<p class="py-4 text-sm text-foreground/60">No tools yet</p>
 		{/if}
 		<div class="mt-4 flex gap-2">
 			{#if settings}

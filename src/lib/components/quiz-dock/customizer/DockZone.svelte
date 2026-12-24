@@ -29,7 +29,7 @@
 			? 'gap-2'
 			: 'justify-center gap-1'}"
 		role="list"
-		aria-label="Dock preview"
+		aria-label="Bottom bar"
 	>
 		{#each customizer.itemsView as entry (entry.kind === 'chip' ? entry.value.key : 'placeholder')}
 			<div
@@ -70,9 +70,9 @@
 						title={hiddenOnPhone
 							? 'Divider · hidden on phones'
 							: inMoreOnPhone
-								? `${customizer.nameOf(item.id)} · in More on phones`
+								? `${customizer.nameOf(item.id)} · in the More menu on phones`
 								: contextual
-									? `${customizer.nameOf(item.id)} · appears when available`
+									? `${customizer.nameOf(item.id)} · shows when available`
 									: customizer.nameOf(item.id)}
 						aria-label={`${customizer.nameOf(item.id)}${isSelected ? ', selected' : ''}`}
 						aria-pressed={isSelected}

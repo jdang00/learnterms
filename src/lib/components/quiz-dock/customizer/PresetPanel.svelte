@@ -47,9 +47,9 @@
 
 <div in:fade={{ duration: 180 * MOTION }}>
 	<div class="mb-2 flex items-baseline justify-between">
-		<h3 class="label-caps">Start from</h3>
+		<h3 class="label-caps">Presets</h3>
 		{#if !customizer.activePreset}
-			<span in:scale={{ duration: 180 * MOTION }}><Badge>Custom layout</Badge></span>
+			<span in:scale={{ duration: 180 * MOTION }}><Badge>Custom</Badge></span>
 		{/if}
 	</div>
 	<div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -82,12 +82,11 @@
 					{/if}
 				</span>
 				{@render miniDock(preset.config)}
-				<span class="text-xs text-foreground/55">{preset.description}</span>
 			</button>
 		{/each}
 	</div>
 
-	<h3 class="mb-2 mt-6 label-caps">Quick tools</h3>
+	<h3 class="mb-2 mt-6 label-caps">Tools</h3>
 	<ul class="divide-y divide-border/70 rounded-2xl border border-border">
 		{#each customizer.quickTools as command, i (command.id)}
 			{@const on = dockHas(customizer.config, command.id)}
@@ -122,7 +121,7 @@
 						size="sm"
 						checked={on}
 						onCheckedChange={() => customizer.toggleQuickTool(command.id)}
-						aria-label={`Show ${command.name} in ${ZONE_NAMES[zone ?? homeZoneFor(command.id)]}`}
+						aria-label={`Show ${command.name} in the ${ZONE_NAMES[zone ?? homeZoneFor(command.id)]}`}
 					/>
 				</label>
 			</li>
@@ -137,12 +136,7 @@
 		<span class="grid size-8 place-items-center rounded-lg bg-foreground/5 text-foreground/70">
 			<SlidersHorizontal size={16} />
 		</span>
-		<span class="flex-1">
-			<span class="block text-sm font-medium">Fine-tune every button</span>
-			<span class="block text-xs text-foreground/55"
-				>All {customizer.available.length} tools, drag and drop, labels, and dividers</span
-			>
-		</span>
+		<span class="flex-1 text-sm font-medium">All {customizer.available.length} tools</span>
 		<ChevronRight
 			size={16}
 			class="text-foreground/40 transition-transform group-hover:translate-x-0.5"

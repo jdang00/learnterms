@@ -43,15 +43,15 @@ export type Drag = { source: DragSource; x: number; y: number; over: DockDrop | 
 export type ViewEntry<T> = { kind: 'chip'; value: T; index: number } | { kind: 'placeholder' };
 
 export const ZONE_NAMES: Record<DockZone, string> = {
-	items: 'dock',
-	overflow: 'menu',
-	tools: 'tools'
+	items: 'bottom bar',
+	overflow: 'More menu',
+	tools: 'tools panel'
 };
 
 const DIVIDER_ENTRY: PaletteEntry = {
 	id: DIVIDER_ID,
 	name: 'Divider',
-	description: 'Group tools into clusters',
+	description: 'Separate groups of tools',
 	icon: SeparatorVertical,
 	badge: TONE_BADGE.neutral
 };

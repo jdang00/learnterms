@@ -39,7 +39,7 @@
 <aside
 	aria-label={title}
 	data-study-panel
-	class="hidden h-full shrink-0 flex-col overflow-x-hidden overflow-y-auto border-l border-border bg-background transition-[width] duration-200 ease-out lg:flex {collapsed
+	class="my-3 me-4 hidden shrink-0 flex-col overflow-x-hidden overflow-y-auto surface transition-[width] duration-200 ease-out lg:flex {collapsed
 		? 'w-18 items-center gap-4 px-3 py-4'
 		: 'w-[min(22rem,30vw)] gap-5 p-6 xl:w-[min(24rem,28vw)]'}"
 >

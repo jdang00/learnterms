@@ -77,10 +77,10 @@
 						<header class="flex flex-wrap items-start justify-between gap-3 px-5 pt-3 sm:px-7">
 							<div>
 								<Dialog.Title class="text-lg font-semibold tracking-tight"
-									>Dock and tools</Dialog.Title
+									>Customize tools</Dialog.Title
 								>
 								<Dialog.Description class="text-sm text-foreground/60">
-									One layout, synced to your account on every device.
+									Desktop and phone share one layout, saved to your account.
 								</Dialog.Description>
 							</div>
 							<Tabs.Root
@@ -108,10 +108,7 @@
 										class="{CAPTION} mb-1.5 sm:col-start-2 sm:row-start-1 {customizer.preview ===
 										'mobile'
 											? 'text-center'
-											: ''}"
-										>{customizer.preview === 'desktop'
-											? 'Panel'
-											: 'Tools sheet, from the top bar'}</span
+											: ''}">Tools panel</span
 									>
 									<StageMock kind="sidebar" preview={customizer.preview} />
 									<div class="relative z-10 -mt-9 px-2 sm:col-start-2 sm:row-start-3">
@@ -122,7 +119,7 @@
 										class="{CAPTION} mb-1.5 mt-4 sm:col-start-1 sm:row-start-1 sm:mt-0 {customizer.preview ===
 										'mobile'
 											? 'text-center'
-											: ''}">Question</span
+											: ''}">Bottom bar</span
 									>
 									<StageMock kind="question" preview={customizer.preview} />
 									<div
@@ -160,7 +157,7 @@
 								onclick={() => customizer.resetDock()}
 							>
 								<RotateCcw size={14} />
-								{customizer.confirmingReset ? 'Tap again to reset' : 'Reset to default'}
+								{customizer.confirmingReset ? 'Confirm reset' : 'Reset to default'}
 							</Button>
 							<Button
 								bind:ref={doneButton}

@@ -35,9 +35,6 @@
 		{#if customizer.config.overflow.length}
 			<Badge size="xs">{customizer.config.overflow.length}</Badge>
 		{/if}
-		{#if moreOpen}
-			<span class="font-normal text-foreground/40">· tucked behind one button</span>
-		{/if}
 		<ChevronDown
 			size={13}
 			class="transition-transform duration-200 {moreOpen ? 'rotate-180' : ''}"
@@ -48,7 +45,7 @@
 			id="dock-more-menu"
 			class="flex min-h-8 flex-wrap gap-1.5"
 			role="list"
-			aria-label="More menu preview"
+			aria-label="More menu"
 			transition:slide={{ duration: 180 * MOTION, easing: cubicOut }}
 		>
 			{#each customizer.overflowView as entry (entry.kind === 'chip' ? entry.value : 'placeholder')}
@@ -93,7 +90,7 @@
 				<span
 					class="flex h-8 w-full items-center justify-center rounded-lg border border-dashed border-border text-xs text-foreground/45"
 				>
-					Drop tools here to tuck them away
+					Drop tools here
 				</span>
 			{/each}
 		</div>

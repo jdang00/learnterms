@@ -97,10 +97,8 @@
 			class="rounded-full bg-warning/15 px-3 py-1 text-xs text-foreground/80"
 			in:fade={{ duration: 150 * MOTION }}
 		>
-			Phones keep one row, so {new Intl.ListFormat('en', { type: 'conjunction' }).format(
-				customizer.foldedNames
-			)}
-			{customizer.foldedNames.length === 1 ? 'moves' : 'move'} into More there.
+			On phones, {new Intl.ListFormat('en', { type: 'conjunction' }).format(customizer.foldedNames)}
+			{customizer.foldedNames.length === 1 ? 'moves' : 'move'} to the More menu.
 		</p>
 	{:else if syncError}
 		<p
@@ -110,10 +108,6 @@
 			online.
 		</p>
 	{:else}
-		<p class="text-xs text-foreground/45">
-			{customizer.preview === 'mobile'
-				? 'Phones show one row of icons: Check stretches, and previous and next sit together on the right.'
-				: 'Drag to reorder. Tap a tool to fine-tune it.'}
-		</p>
+		<p class="text-xs text-foreground/45">Drag a tool to move it. Select it for options.</p>
 	{/if}
 </div>

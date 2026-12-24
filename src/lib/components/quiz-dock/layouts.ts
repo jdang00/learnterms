@@ -41,13 +41,12 @@ export const DEFAULT_DOCK: DockConfig = layout(
 	[]
 );
 
-export type DockPreset = { id: string; name: string; description: string; config: DockConfig };
+export type DockPreset = { id: string; name: string; config: DockConfig };
 
 export const DOCK_PRESETS: DockPreset[] = [
 	{
 		id: 'essentials',
 		name: 'Essentials',
-		description: 'Check, flag, and go',
 		config: layout(
 			[['check', 'label'], ['flag']],
 			['clear', 'reveal', 'shuffle', 'reset', 'settings']
@@ -56,13 +55,11 @@ export const DOCK_PRESETS: DockPreset[] = [
 	{
 		id: 'classic',
 		name: 'Classic',
-		description: 'The familiar LearnTerms dock',
 		config: DEFAULT_DOCK
 	},
 	{
 		id: 'power',
 		name: 'Power',
-		description: 'Every tool within reach',
 		config: layout(
 			[
 				['progress'],

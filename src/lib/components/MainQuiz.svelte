@@ -247,11 +247,11 @@
 						<DropdownMenu.Content align="end" class="w-52">
 							<DropdownMenu.Item onSelect={() => handleFilterToggle('flagged')}>
 								<Flag size="16" />
-								{qs.showFlagged ? 'Show All' : 'Show Flagged'}
+								{qs.showFlagged ? 'Show all' : 'Flagged only'}
 							</DropdownMenu.Item>
 							<DropdownMenu.Item onSelect={() => handleFilterToggle('incomplete')}>
 								<BookmarkCheck size="16" />
-								{qs.showIncomplete ? 'Show All' : 'Show Incomplete'}
+								{qs.showIncomplete ? 'Show all' : 'Unanswered only'}
 							</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>

@@ -37,7 +37,7 @@
 <nav
 	aria-label="Questions"
 	data-study-nav
-	class="hidden w-20 shrink-0 flex-col items-center border-r border-border bg-background lg:flex"
+	class="my-3 ms-4 hidden w-20 shrink-0 flex-col items-center overflow-hidden surface lg:flex"
 >
 	{#if onback}
 		<div class="flex w-full justify-center border-b border-border py-2">

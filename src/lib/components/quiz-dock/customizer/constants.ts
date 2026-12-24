@@ -9,8 +9,8 @@ export const MOTION =
 export const SECTIONS: { scope: CommandScope | 'layout'; title: string }[] = [
 	{ scope: 'answer', title: 'Answer' },
 	{ scope: 'question', title: 'Question' },
-	{ scope: 'navigation', title: 'Navigate' },
-	{ scope: 'insight', title: 'At a glance' },
+	{ scope: 'navigation', title: 'Navigation' },
+	{ scope: 'insight', title: 'Progress' },
 	{ scope: 'session', title: 'Session' },
 	{ scope: 'preference', title: 'Preferences' },
 	{ scope: 'layout', title: 'Layout' }

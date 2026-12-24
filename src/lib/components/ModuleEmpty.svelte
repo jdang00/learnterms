@@ -33,17 +33,20 @@
 
 <section class="flex h-full bg-background" aria-labelledby="module-empty-title">
 	<div
-		class="slots hidden w-20 shrink-0 flex-col items-center gap-2 overflow-hidden border-r border-border py-3 lg:flex"
+		class="my-3 ms-4 hidden w-20 shrink-0 overflow-hidden surface lg:block"
+		data-study-nav
 		aria-hidden="true"
 	>
-		{#each { length: 16 }, i (i)}
-			<span
-				class="slot size-9 shrink-0 rounded-full border border-dashed {i === 0
-					? 'border-primary/50 bg-primary/8'
-					: 'border-foreground/25'}"
-				style:--i={i}
-			></span>
-		{/each}
+		<div class="slots flex flex-col items-center gap-2 py-3">
+			{#each { length: 16 }, i (i)}
+				<span
+					class="slot size-11 shrink-0 rounded-full border border-dashed {i === 0
+						? 'border-primary/50 bg-primary/8'
+						: 'border-foreground/25'}"
+					style:--i={i}
+				></span>
+			{/each}
+		</div>
 	</div>
 	<div class="min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-10">
 		<div class="rise mx-auto max-w-3xl">

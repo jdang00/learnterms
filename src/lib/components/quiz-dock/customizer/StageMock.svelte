@@ -20,7 +20,7 @@
 	{#if preview === 'desktop'}
 		<div
 			class="flex flex-col gap-2.5 {MOCK} p-3 pb-12 sm:col-start-2 sm:row-start-2"
-			aria-label="Panel"
+			aria-label="Tools panel"
 		>
 			<span class="h-2 w-10 {BONE}"></span>
 			<span class="flex items-center gap-1.5">
@@ -53,7 +53,7 @@
 				<Eye size={14} class="shrink-0 text-foreground/35" />
 				<span
 					class="grid size-7 shrink-0 place-items-center rounded-full text-primary-ink ring-1 ring-primary/40"
-					title="The Tools button in the top bar opens the sheet below"
+					title="Opens the tools panel"
 				>
 					<ToolCase size={14} />
 				</span>

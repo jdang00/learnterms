@@ -202,6 +202,20 @@ html[data-theme='examhard'],
 
 /* ---------- Study chrome ---------- */
 
+/* The slate header already frames the columns, so they sit flush instead of as cards. */
+@media (width >= 64rem) {
+	[data-theme='examhard'] :is([data-study-nav], [data-study-panel], [data-study-tools]) {
+		margin: 0;
+	}
+	[data-theme='examhard'] :is([data-study-nav], [data-study-panel], [data-study-tools] > div) {
+		border-width: 0 0 0 1px;
+		border-radius: 0;
+	}
+	[data-theme='examhard'] [data-study-nav] {
+		border-width: 0 1px 0 0;
+	}
+}
+
 [data-theme='examhard'] [data-study-nav] {
 	background: var(--exam-nav);
 }
@@ -241,13 +255,6 @@ html[data-theme='examhard'],
 		color: var(--foreground);
 		font-weight: 700;
 		box-shadow: none;
-	}
-}
-
-@media (width >= 64rem) {
-	[data-theme='examhard'] [data-study-nav] [data-question-cell] {
-		width: 2.75rem;
-		height: 2.75rem;
 	}
 }
 

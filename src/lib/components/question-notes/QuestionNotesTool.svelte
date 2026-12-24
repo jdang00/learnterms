@@ -22,7 +22,7 @@
 			registry?.register({
 				id: 'notes',
 				name: 'Notes',
-				description: 'Your private rich-text note for this question',
+				description: 'Private notes on this question',
 				scope: 'question',
 				icon: StickyNote,
 				tone: 'info',

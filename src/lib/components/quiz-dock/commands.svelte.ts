@@ -210,7 +210,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			scope: 'answer',
 			icon: Eraser,
 			defaultDisplay: 'label',
-			description: 'Wipe selections and eliminations',
+			description: 'Clear selections and eliminations',
 			enabled: () => !ctx.qs.gradingQuestionId,
 			label: () => 'Clear',
 			run: () => {
@@ -254,8 +254,8 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			activeLook: { variant: 'solid', tone: 'highlighter' },
 			scope: 'question',
 			icon: Highlighter,
-			description: 'Mark up the question stem',
-			label: () => 'Highlight stems',
+			description: 'Highlight text in the question',
+			label: () => 'Highlight',
 			active: () => ctx.qs.highlightEnabled,
 			run: async (source) => {
 				const question = ctx.question();
@@ -314,9 +314,9 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			scope: 'navigation',
 			defaultDisplay: 'both',
 			icon: SkipForward,
-			description: 'Jump to the next untouched question',
+			description: 'Jump to the next unanswered question',
 			label: () => 'Unanswered',
-			detail: () => 'Jump to the next question you have not touched',
+			detail: () => 'Jump to the next unanswered question',
 			enabled: () => nextUnansweredQuestion() !== null,
 			run: async () => {
 				const target = nextUnansweredQuestion();
@@ -331,7 +331,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			scope: 'navigation',
 			kind: 'readout',
 			icon: Hash,
-			description: 'Where you are in the module',
+			description: 'Current question number',
 			label: () => {
 				const total = ctx.qs.getFilteredQuestions().length;
 				return total ? `${Math.min(ctx.qs.currentQuestionIndex + 1, total)} / ${total}` : '0 / 0';
@@ -348,7 +348,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			scope: 'navigation',
 			defaultDisplay: 'both',
 			icon: FlagTriangleRight,
-			description: 'Jump to the next question you flagged',
+			description: 'Jump to the next flagged question',
 			label: () => 'Flagged',
 			detail: () =>
 				ctx.qs.liveFlaggedQuestions.length
@@ -368,7 +368,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			scope: 'insight',
 			kind: 'meter',
 			icon: ChartPie,
-			description: 'How much of the module you have done',
+			description: 'Percent of the module answered',
 			value: () => ctx.qs.getProgressPercentage(),
 			label: () => `${ctx.qs.getProgressPercentage()}%`,
 			caption: () => 'done',
@@ -403,7 +403,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			icon: Timer,
 			activeIcon: Pause,
 			defaultDisplay: 'both',
-			description: 'Time on task; pauses when you leave the tab',
+			description: 'Time studied; pauses when you leave the tab',
 			label: () => formatDuration(elapsedSeconds),
 			menuValue: () => (timerRunning ? '' : 'Paused · ') + formatDuration(elapsedSeconds),
 			detail: () =>
@@ -424,7 +424,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			scope: 'preference',
 			defaultDisplay: 'both',
 			icon: ALargeSmall,
-			description: 'Make questions easier to read',
+			description: 'Change the size of question text',
 			label: () => `${Math.round(textScale * 100)}%`,
 			menuValue: () => `${Math.round(textScale * 100)}%`,
 			detail: () => `Question text at ${Math.round(textScale * 100)}% · click to cycle`,
@@ -459,8 +459,8 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			activeLook: { variant: 'solid', tone: 'warning' },
 			scope: 'session',
 			icon: Flag,
-			description: 'Study only flagged questions',
-			label: () => (ctx.qs.showFlagged ? 'Show All' : 'Show Flagged'),
+			description: 'Show only flagged questions',
+			label: () => (ctx.qs.showFlagged ? 'Show all' : 'Flagged only'),
 			active: () => ctx.qs.showFlagged,
 			run: () => ctx.toggleFilter('flagged')
 		},
@@ -472,19 +472,19 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			activeLook: { variant: 'solid', tone: 'primary' },
 			scope: 'session',
 			icon: BookmarkCheck,
-			description: 'Hide questions you have answered',
-			label: () => (ctx.qs.showIncomplete ? 'Show All' : 'Show Incomplete'),
+			description: 'Show only unanswered questions',
+			label: () => (ctx.qs.showIncomplete ? 'Show all' : 'Unanswered only'),
 			active: () => ctx.qs.showIncomplete,
 			run: () => ctx.toggleFilter('incomplete')
 		},
 		reset: {
 			id: 'reset',
-			name: 'Reset',
+			name: 'Reset progress',
 			tone: 'error',
 			look: { variant: 'ghost', tone: 'error' },
 			scope: 'session',
 			icon: ListRestart,
-			description: 'Start this module over',
+			description: 'Clear your progress in this module',
 			label: () => 'Reset',
 			run: () => {
 				ctx.qs.isResetModalOpen = true;
@@ -536,7 +536,7 @@ export function createQuizCommands(ctx: QuizCommandContext): QuizCommandRegistry
 			icon: Focus,
 			activeIcon: Minimize2,
 			defaultDisplay: 'both',
-			description: 'Go fullscreen, hide distractions',
+			description: 'Fill the screen',
 			label: () => (isFullscreen ? 'Exit focus' : 'Focus'),
 			available: () => typeof document !== 'undefined' && document.fullscreenEnabled,
 			active: () => isFullscreen,
