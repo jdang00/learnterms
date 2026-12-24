@@ -27,7 +27,7 @@
 	data-status={status}
 	data-current={current || undefined}
 	class={cn(
-		'relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-lg font-semibold tabular-nums outline-none transition-[scale,background-color] focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95',
+		'relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-[0.9375rem] font-semibold tabular-nums outline-none transition-[scale,background-color] focus-visible:ring-3 focus-visible:ring-ring/40 active:scale-95',
 		STATUS_FILL[status],
 		current && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
 		className
