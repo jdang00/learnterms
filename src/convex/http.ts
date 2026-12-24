@@ -1,5 +1,6 @@
 import { httpRouter } from 'convex/server';
 import { polar } from './polar';
+import { aiStatus } from './serviceStatus';
 
 const http = httpRouter();
 
@@ -30,5 +31,8 @@ polar.registerRoutes(http, {
 		console.log('Product updated:', event.data.name);
 	}
 });
+
+// Read by the status page (status.learnterms.com).
+http.route({ path: '/status/ai', method: 'GET', handler: aiStatus });
 
 export default http;

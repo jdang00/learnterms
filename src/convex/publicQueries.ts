@@ -27,3 +27,15 @@ export const getModuleMetadata = query({
 		};
 	}
 });
+
+/**
+ * Public health probe for status.learnterms.com. It returns no content: only whether a
+ * database read worked. The caller passes the current time so the result is never cached.
+ */
+export const ping = query({
+	args: { at: v.number() },
+	handler: async (ctx, args) => {
+		const row = await ctx.db.query('school').first();
+		return { ok: row !== null, at: args.at };
+	}
+});

@@ -162,6 +162,7 @@ import type * as ragKnowledge_shared from "../ragKnowledge/shared.js";
 import type * as ragKnowledgeInternal from "../ragKnowledgeInternal.js";
 import type * as school from "../school.js";
 import type * as semester from "../semester.js";
+import type * as serviceStatus from "../serviceStatus.js";
 import type * as stemHighlights from "../stemHighlights.js";
 import type * as studyOverview from "../studyOverview.js";
 import type * as studyProgress from "../studyProgress.js";
@@ -336,6 +337,7 @@ declare const fullApi: ApiFromModules<{
   ragKnowledgeInternal: typeof ragKnowledgeInternal;
   school: typeof school;
   semester: typeof semester;
+  serviceStatus: typeof serviceStatus;
   stemHighlights: typeof stemHighlights;
   studyOverview: typeof studyOverview;
   studyProgress: typeof studyProgress;
