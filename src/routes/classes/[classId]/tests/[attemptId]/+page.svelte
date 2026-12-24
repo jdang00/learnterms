@@ -14,8 +14,7 @@
 	import MobileStudyBar from '#lib/components/MobileStudyBar.svelte';
 	import QuestionNavigatorSheet from '#lib/components/QuestionNavigatorSheet.svelte';
 	import AttemptSidebar from '#lib/tests/AttemptSidebar.svelte';
-	import QuestionNavigator from '#lib/components/study/QuestionNavigator.svelte';
-	import StudyShell from '#lib/components/study/StudyShell.svelte';
+	import AttemptNavigator from '#lib/tests/AttemptNavigator.svelte';
 	import AttemptQuestion from '#lib/tests/AttemptQuestion.svelte';
 	import AttemptDock from '#lib/tests/AttemptDock.svelte';
 	import AttemptToolsSheet from '#lib/tests/AttemptToolsSheet.svelte';
@@ -27,8 +26,9 @@
 	} from '#lib/tests/attempt.svelte.js';
 	import { cameFrom } from '#lib/utils/backNavigation.js';
 	import { formatClock } from '#lib/utils/format.js';
+	import { slide } from 'svelte/transition';
+	import { cubicInOut } from 'svelte/easing';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
-	import type { LucideIcon } from '@lucide/svelte';
 	import Clock from '@lucide/svelte/icons/clock';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Wifi from '@lucide/svelte/icons/wifi';
@@ -60,6 +60,7 @@
 		{ bundle: () => runnerQuery?.data ?? undefined, attemptId: () => attemptId }
 	);
 
+	let hideSidebar = $state(false);
 	let showSubmitModal = $state(false);
 	let navigatorOpen = $state(false);
 	let toolsOpen = $state(false);
@@ -176,17 +177,6 @@
 	});
 </script>
 
-{#snippet toolToggle(id: 'notes' | 'calculator', label: string, Icon: LucideIcon)}
-	{@const active = sidePanel.current === id}
-	<Button
-		size="sm"
-		variant={active ? 'soft' : 'ghost'}
-		tone={active ? 'info' : 'neutral'}
-		aria-pressed={active}
-		onclick={() => sidePanel.toggle(id)}><Icon size={18} />{label}</Button
-	>
-{/snippet}
-
 <div class="flex flex-col h-dvh lg:h-[calc(100dvh-4rem)]">
 	{#if runnerQuery?.isLoading}
 		<LoadingState label="Loading your test…" class="flex-1 text-base" />
@@ -198,8 +188,7 @@
 			</Alert.Root>
 		</div>
 	{:else if runnerQuery.data}
-		{@const attempt = runnerQuery.data.attempt}
-		{#if attempt.status !== 'in_progress'}
+		{#if runnerQuery.data.attempt.status !== 'in_progress'}
 			<div class="flex-1 flex items-center justify-center p-4">
 				<Card.Root class="max-w-md w-full">
 					<Card.Content class="text-center">
@@ -220,77 +209,88 @@
 				</Card.Root>
 			</div>
 		{:else}
-			<StudyShell>
-				{#snippet header()}
-					<MobileStudyBar
-						title={attempt.className}
-						emoji="📝"
-						subtitle="Question {runner.currentIndex + 1} of {runner.itemCount}"
-						backLabel="Leave test"
-						onback={goBackToClasses}
-						onnavigate={() => (navigatorOpen = true)}
-					>
-						{#snippet trailing()}
-							<span
-								class="flex shrink-0 items-center gap-1 px-2 text-sm font-semibold tabular-nums {runner.remainingMs !==
-									null && runner.remainingMs <= 60_000
-									? 'text-error-ink'
-									: ''}"
-								role="timer"
-								aria-label={runner.remainingMs !== null ? 'Time remaining' : 'Time elapsed'}
-							>
-								<Clock size={14} class="text-foreground/50" />
-								{formatClock(runner.remainingMs ?? runner.elapsedMsLocal)}
-							</span>
-						{/snippet}
-						{#snippet tools()}
-							<Button
-								variant="ghost"
-								tone="neutral"
-								shape="circle"
-								class="size-11 shrink-0 text-foreground/70"
-								aria-label="Tools"
-								aria-haspopup="dialog"
-								onclick={() => (toolsOpen = true)}
-							>
-								<ToolCase size={20} />
-							</Button>
-						{/snippet}
-					</MobileStudyBar>
-				{/snippet}
+			<div
+				data-exam-shell
+				class="flex flex-col lg:flex-row bg-background h-full overflow-hidden lg:p-4 lg:gap-8 transition-all duration-500 ease-in-out"
+				transition:slide={{ duration: 400, easing: cubicInOut, axis: 'y' }}
+			>
+				<AttemptSidebar
+					{runner}
+					className={runnerQuery.data.attempt.className}
+					bind:hidden={hideSidebar}
+					onBack={goBackToClasses}
+				/>
 
-				{#snippet navigator()}
-					<QuestionNavigator
-						items={runner.navigatorItems}
-						currentIndex={runner.currentIndex}
-						onselect={(index) => runner.jumpToQuestion(index)}
-						onback={goBackToClasses}
-						backLabel="Leave test"
-					/>
-				{/snippet}
-				{#snippet tools()}
-					{#if clerk.user && runner.currentItem}{#key clerk.user.id}<QuestionNotesTool
-								questionId={runner.currentItem.questionId}
-								userKey={clerk.user.id}
-							/>{/key}{/if}
-					{#key clerk.user?.id}<CalculatorTool storageKey={clerk.user?.id ?? 'guest'} />{/key}
-				{/snippet}
-				{#snippet panel()}
-					<AttemptSidebar {runner} className={attempt.className} />
-				{/snippet}
-				{#snippet footer()}
-					<AttemptDock {runner} onSubmitRequest={() => (showSubmitModal = true)} />
-				{/snippet}
-
-				<AttemptQuestion {runner}>
-					{#snippet tools()}
-						<div class="flex gap-1">
-							{#if clerk.user}{@render toolToggle('notes', 'Notes', StickyNote)}{/if}
-							{@render toolToggle('calculator', 'Calculator', Calculator)}
-						</div>
+				<MobileStudyBar
+					title={runnerQuery.data.attempt.className}
+					emoji="📝"
+					subtitle="Question {runner.currentIndex + 1} of {runner.itemCount}"
+					backLabel="Leave test"
+					onback={goBackToClasses}
+					onnavigate={() => (navigatorOpen = true)}
+				>
+					{#snippet trailing()}
+						<span
+							class="flex shrink-0 items-center gap-1 px-2 text-sm font-semibold tabular-nums {runner.remainingMs !==
+								null && runner.remainingMs <= 60_000
+								? 'text-error-ink'
+								: ''}"
+							role="timer"
+							aria-label={runner.remainingMs !== null ? 'Time remaining' : 'Time elapsed'}
+						>
+							<Clock size={14} class="text-foreground/50" />
+							{formatClock(runner.remainingMs ?? runner.elapsedMsLocal)}
+						</span>
 					{/snippet}
-				</AttemptQuestion>
-			</StudyShell>
+					{#snippet tools()}
+						<Button
+							variant="ghost"
+							tone="neutral"
+							shape="circle"
+							class="size-11 shrink-0 text-foreground/70"
+							aria-label="Tools"
+							aria-haspopup="dialog"
+							onclick={() => (toolsOpen = true)}
+						>
+							<ToolCase size={20} />
+						</Button>
+					{/snippet}
+				</MobileStudyBar>
+
+				<!-- Main content area -->
+				<div
+					data-exam-main
+					class="w-full lg:flex-1 lg:min-w-0 flex flex-col max-w-full lg:max-w-none overflow-y-auto overscroll-contain grow min-h-0 h-full px-1 md:px-3 lg:px-0 pb-32 md:pb-36 lg:pb-48 relative"
+				>
+					<div class="hidden justify-end pb-2 lg:flex" data-exam-toolbar>
+						{#if clerk.user && runner.currentItem}<Button
+								size="sm"
+								variant={sidePanel.current === 'notes' ? 'soft' : 'ghost'}
+								tone={sidePanel.current === 'notes' ? 'info' : 'neutral'}
+								aria-pressed={sidePanel.current === 'notes'}
+								onclick={() => sidePanel.toggle('notes')}
+								><StickyNote size={18} /><span class="hidden sm:inline">Notes</span></Button
+							>{/if}
+						<Button
+							size="sm"
+							variant={sidePanel.current === 'calculator' ? 'soft' : 'ghost'}
+							tone={sidePanel.current === 'calculator' ? 'info' : 'neutral'}
+							aria-pressed={sidePanel.current === 'calculator'}
+							onclick={() => sidePanel.toggle('calculator')}
+							><Calculator size={18} /><span class="hidden sm:inline">Calculator</span></Button
+						>
+					</div>
+					<AttemptNavigator {runner} />
+					<AttemptQuestion {runner} />
+				</div>
+				{#if clerk.user && runner.currentItem}{#key clerk.user.id}<QuestionNotesTool
+							questionId={runner.currentItem.questionId}
+							userKey={clerk.user.id}
+						/>{/key}{/if}
+				{#key clerk.user?.id}<CalculatorTool storageKey={clerk.user?.id ?? 'guest'} />{/key}
+			</div>
+
+			<AttemptDock {runner} onSubmitRequest={() => (showSubmitModal = true)} />
 
 			<QuestionNavigatorSheet
 				bind:open={navigatorOpen}
