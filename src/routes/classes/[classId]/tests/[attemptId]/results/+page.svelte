@@ -3,15 +3,16 @@
 	import type { Id } from '../../../../../../convex/_generated/dataModel';
 	import ResultsSummary from '#lib/tests/ResultsSummary.svelte';
 	import ReviewSidebar from '#lib/tests/ReviewSidebar.svelte';
-	import ReviewNavigator from '#lib/tests/ReviewNavigator.svelte';
+	import ReviewFilters from '#lib/tests/ReviewFilters.svelte';
+	import MobileStudyBar from '#lib/components/MobileStudyBar.svelte';
+	import QuestionNavigatorSheet from '#lib/components/QuestionNavigatorSheet.svelte';
+	import QuestionNavigator from '#lib/components/study/QuestionNavigator.svelte';
+	import StudyShell from '#lib/components/study/StudyShell.svelte';
 	import ReviewQuestion from '#lib/tests/ReviewQuestion.svelte';
 	import ReviewDock from '#lib/tests/ReviewDock.svelte';
 	import { ReviewState } from '#lib/tests/review.svelte.js';
-	import { fade, slide } from 'svelte/transition';
-	import { cubicInOut } from 'svelte/easing';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import { fade } from 'svelte/transition';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { LoadingState } from '#lib/components/ui/spinner/index.js';
@@ -22,7 +23,7 @@
 	const resultsQuery = $derived(data.results);
 
 	const review = new ReviewState(() => resultsQuery?.data ?? undefined);
-	let hideSidebar = $state(false);
+	let navigatorOpen = $state(false);
 
 	$effect(() => {
 		review.reconcileSelection();
@@ -46,35 +47,57 @@
 		{#if review.tab === 'summary'}
 			<ResultsSummary {attempt} {classId} onReview={() => review.showReview()} />
 		{:else}
-			<!-- Review view - matches free study module layout -->
-			<div
-				data-exam-shell
-				class="flex flex-col md:flex-col lg:flex-row bg-background h-full overflow-hidden p-2 md:p-3 lg:p-4 gap-3 sm:gap-4 lg:gap-8 transition-all duration-500 ease-in-out"
-				transition:slide={{ duration: 400, easing: cubicInOut, axis: 'y' }}
+			<StudyShell>
+				{#snippet header()}
+					<MobileStudyBar
+						title={attempt.className ?? 'Class'}
+						emoji="📋"
+						subtitle="Question {review.selectedIndex + 1} of {review.filteredReviewEntries.length}"
+						backLabel="Back to summary"
+						onback={() => review.showSummary()}
+						onnavigate={() => (navigatorOpen = true)}
+					>
+						{#snippet trailing()}
+							<Badge
+								variant="solid"
+								tone={summary?.passed ? 'success' : 'error'}
+								size="sm"
+								class="me-2"
+							>
+								{summary?.scorePct ?? 0}%
+							</Badge>
+						{/snippet}
+					</MobileStudyBar>
+				{/snippet}
+				{#snippet navigator()}
+					<QuestionNavigator
+						items={review.navigatorItems}
+						currentIndex={review.selectedIndex}
+						onselect={(index) => review.goToReviewQuestion(index)}
+						onback={() => review.showSummary()}
+						backLabel="Back to summary"
+					/>
+				{/snippet}
+				{#snippet panel()}
+					<ReviewSidebar {review} {attempt} {classId} />
+				{/snippet}
+				{#snippet footer()}
+					<ReviewDock {review} />
+				{/snippet}
+
+				<div class="hidden px-4 pt-2 lg:block"><ReviewFilters {review} /></div>
+				<ReviewQuestion {review} />
+			</StudyShell>
+
+			<QuestionNavigatorSheet
+				bind:open={navigatorOpen}
+				title="Questions"
+				items={review.navigatorItems}
+				currentIndex={review.selectedIndex}
+				onselect={(index) => review.goToReviewQuestion(index)}
 			>
-				<ReviewSidebar {review} {attempt} {classId} bind:hidden={hideSidebar} />
-
-				<!-- Mobile header for review -->
-				<div class="lg:hidden flex items-center justify-between gap-2 px-2">
-					<Button variant="ghost" tone="secondary" size="sm" onclick={() => review.showSummary()}>
-						<ChevronLeft size={16} /> Summary
-					</Button>
-					<Badge variant="solid" tone={summary?.passed ? 'success' : 'error'} size="sm">
-						{summary?.scorePct ?? 0}%
-					</Badge>
-				</div>
-
-				<!-- Main review content -->
-				<div
-					data-exam-main
-					class="w-full lg:flex-1 lg:min-w-0 flex flex-col max-w-full lg:max-w-none overflow-y-auto grow min-h-0 h-full pb-24 sm:pb-36 lg:pb-48 relative"
-				>
-					<ReviewNavigator {review} />
-					<ReviewQuestion {review} />
-				</div>
-			</div>
-
-			<ReviewDock {review} />
+				{#snippet filters()}<ReviewFilters {review} />{/snippet}
+			</QuestionNavigatorSheet>
 		{/if}
 	{/if}
 </div>

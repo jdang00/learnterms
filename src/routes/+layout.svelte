@@ -171,7 +171,9 @@
 									href="https://docs.learnterms.com/docs">Documentation</a
 								>
 								<a class="underline-offset-4 hover:underline" href={resolve('/blog')}>Blog</a>
-								<a class="underline-offset-4 hover:underline" href={resolve('/status')}>Status</a>
+								<a class="underline-offset-4 hover:underline" href="https://status.learnterms.com"
+									>Status</a
+								>
 							</nav>
 
 							<nav aria-label="Project" class="flex flex-col space-y-1.5 text-sm">

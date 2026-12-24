@@ -216,7 +216,6 @@ export class QuizState {
 	}
 
 	isModalOpen: boolean = $state(false);
-	questionButtons: HTMLButtonElement[] = $state([]);
 	private saveDebounceHandle: number | null = null;
 	private autoNextHandle: number | null = null;
 	pendingSnapshots: Record<string, PendingSnapshot> = {};

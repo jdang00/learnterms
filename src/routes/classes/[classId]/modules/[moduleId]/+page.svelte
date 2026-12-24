@@ -9,7 +9,7 @@
 	import MainQuiz from '#lib/components/MainQuiz.svelte';
 	import ModuleCompletion from '#lib/components/ModuleCompletion.svelte';
 	import ResetProgressSheet from '#lib/components/ResetProgressSheet.svelte';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -441,24 +441,6 @@
 			qs.noFlags = true;
 			qs.showFlagged = false;
 		}
-	});
-
-	$effect(() => {
-		void qs.currentQuestionIndex;
-		tick().then(() => {
-			const filteredQuestions = qs.getFilteredQuestions();
-			const currentQuestion = qs.getCurrentFilteredQuestion();
-			if (currentQuestion && filteredQuestions.length > 0) {
-				const index = filteredQuestions.findIndex((q) => q._id === currentQuestion._id);
-				if (index > -1 && qs.questionButtons && qs.questionButtons[index]) {
-					qs.questionButtons[index].scrollIntoView({
-						behavior: 'smooth',
-						block: 'nearest',
-						inline: 'center'
-					});
-				}
-			}
-		});
 	});
 
 	$effect(() => {
