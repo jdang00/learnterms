@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 import { authQuery } from '../authQueries';
 import { requireModuleAccess } from '../access';
+import { questionVersion } from '../../lib/utils/studyMastery';
 import { MODULE_QUESTION_READ_LIMIT } from './shared';
 
 export const getQuestionsByModule = authQuery({
@@ -14,7 +15,12 @@ export const getQuestionsByModule = authQuery({
 			.filter((q) => q.eq(q.field('status'), 'published'))
 			.take(MODULE_QUESTION_READ_LIMIT);
 
-		return questions;
+		return await Promise.all(
+			questions.map(async (question) => ({
+				...question,
+				evidenceVersion: await questionVersion(question)
+			}))
+		);
 	}
 });
 

@@ -7,8 +7,13 @@ import type { Doc, Id } from './_generated/dataModel';
 import { api } from './_generated/api';
 import { requireCurrentUser, requireClassAccess } from './access';
 import { answerStatus } from '../lib/utils/moduleCompletion';
-import { questionVersion, recordRecall, type StudyEvidence } from '../lib/utils/studyMastery';
-import { studyEvidenceValidator } from './studyValidators';
+import {
+	questionVersion,
+	recordRecall,
+	toEvidence,
+	type StudyEvidence
+} from '../lib/utils/studyMastery';
+import { studyEvidenceValidator, studyStateValidator } from './studyValidators';
 
 const MAX_MODULE_QUESTIONS = 2000;
 async function access(ctx: QueryCtx | MutationCtx, questionId: Id<'question'>) {
@@ -26,27 +31,42 @@ async function access(ctx: QueryCtx | MutationCtx, questionId: Id<'question'>) {
 	await requireClassAccess(ctx, user, module.classId);
 	return { user, question, module };
 }
-function evidence(
-	questionId: Id<'question'>,
-	saved: Doc<'studyQuestionState'> | null,
-	version: string
-) {
-	if (!saved || saved.version !== version)
-		return { questionId, cleanRecallCount: 0, needsFreshEvidence: !!saved };
-	return {
-		questionId,
-		activeAttemptChecks: saved.activeAttemptChecks ?? 0,
-		activeAttemptRevealed: saved.activeAttemptRevealed ?? false,
-		checkedAt: saved.checkedAt,
-		latestCorrect: saved.latestCorrect,
-		cleanRecallCount: saved.cleanRecallCount,
-		firstCleanAt: saved.firstCleanAt,
-		masteredAt: saved.masteredAt,
-		lastMasteredAt: saved.lastMasteredAt,
-		needsFreshEvidence: saved.needsFreshEvidence ?? false
-	};
-}
 
+/**
+ * The viewer's saved progress in a module. It re-runs after every answer, so it never reads the
+ * questions; `moduleEvidence` pairs the rows with the versions from `getQuestionsByModule`.
+ */
+export const getStatesForModule = query({
+	args: { moduleId: v.id('module') },
+	returns: v.array(studyStateValidator),
+	handler: async (ctx, { moduleId }) => {
+		const user = await requireCurrentUser(ctx);
+		const module = await ctx.db.get(moduleId);
+		if (!module || module.deletedAt) throw new Error('Module unavailable');
+		await requireClassAccess(ctx, user, module.classId);
+		const states = await ctx.db
+			.query('studyQuestionState')
+			.withIndex('by_userId_moduleId', (q) => q.eq('userId', user._id).eq('moduleId', moduleId))
+			.take(MAX_MODULE_QUESTIONS + 1);
+		if (states.length > MAX_MODULE_QUESTIONS)
+			throw new Error('Module exceeds supported question count');
+		return states.map((state) => ({
+			questionId: state.questionId,
+			version: state.version,
+			checkedAt: state.checkedAt,
+			latestCorrect: state.latestCorrect,
+			cleanRecallCount: state.cleanRecallCount,
+			firstCleanAt: state.firstCleanAt,
+			masteredAt: state.masteredAt,
+			lastMasteredAt: state.lastMasteredAt,
+			activeAttemptChecks: state.activeAttemptChecks,
+			activeAttemptRevealed: state.activeAttemptRevealed,
+			needsFreshEvidence: state.needsFreshEvidence
+		}));
+	}
+});
+
+// Kept for clients that loaded before getStatesForModule existed.
 export const getForModule = query({
 	args: { moduleId: v.id('module') },
 	returns: v.array(studyEvidenceValidator),
@@ -69,7 +89,9 @@ export const getForModule = query({
 		return await Promise.all(
 			questions
 				.filter((q) => !q.deletedAt && q.status === 'published')
-				.map(async (q) => evidence(q._id, byQuestion.get(q._id) ?? null, await questionVersion(q)))
+				.map(async (q) =>
+					toEvidence(q._id, byQuestion.get(q._id) ?? null, await questionVersion(q))
+				)
 		);
 	}
 });
@@ -101,7 +123,7 @@ export const open = mutation({
 				checks: existing.checks,
 				freeResponseGrade: existing.freeResponseGrade,
 				revealed: existing.revealedAt !== undefined,
-				evidence: evidence(questionId, saved, version)
+				evidence: toEvidence(questionId, saved, version)
 			};
 		}
 		const attemptId = await ctx.db.insert('studyAttempts', {
@@ -158,7 +180,7 @@ export const open = mutation({
 			checks: 0,
 			revealed: false,
 			evidence: {
-				...evidence(questionId, saved, version),
+				...toEvidence(questionId, saved, version),
 				activeAttemptChecks: 0,
 				activeAttemptRevealed: false
 			}
@@ -216,7 +238,7 @@ async function recordCompletedRun(ctx: MutationCtx, userId: Id<'users'>, module:
 	for (const state of current) {
 		if (state.activeAttemptRecallRecorded) continue;
 		const next = recordRecall(
-			evidence(state.questionId, state, state.version),
+			toEvidence(state.questionId, state, state.version),
 			state.latestCorrect === true,
 			state.activeAttemptFirstCorrect === true && !state.activeAttemptRevealed,
 			now
@@ -296,14 +318,14 @@ export async function recordCheck(
 	if (previous)
 		return {
 			isCorrect: previous.isCorrect,
-			evidence: evidence(question._id, saved, attempt.version)
+			evidence: toEvidence(question._id, saved, attempt.version)
 		};
 	if (attempt.lastAnswerKey === answerKey)
-		return { isCorrect, evidence: evidence(question._id, saved, attempt.version) };
+		return { isCorrect, evidence: toEvidence(question._id, saved, attempt.version) };
 	const now = Date.now();
 	const qualifyingRecall = isCorrect && attempt.checks === 0 && attempt.revealedAt === undefined;
 	const next: StudyEvidence = recordRecall(
-		evidence(question._id, saved, attempt.version),
+		toEvidence(question._id, saved, attempt.version),
 		isCorrect,
 		false,
 		now
@@ -346,6 +368,6 @@ export async function recordCheck(
 	});
 	return {
 		isCorrect,
-		evidence: evidence(question._id, await ctx.db.get(saved._id), attempt.version)
+		evidence: toEvidence(question._id, await ctx.db.get(saved._id), attempt.version)
 	};
 }

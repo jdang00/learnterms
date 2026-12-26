@@ -16,6 +16,40 @@ export type StudyEvidence = {
 	activeAttemptRevealed?: boolean;
 };
 
+type SavedState = Omit<StudyEvidence, 'questionId'> & { version: string };
+
+/** Saved progress as evidence. Progress on an older version of the question no longer counts. */
+export function toEvidence<Id extends string>(
+	questionId: Id,
+	saved: SavedState | null | undefined,
+	version: string
+): StudyEvidence & { questionId: Id } {
+	if (!saved || saved.version !== version)
+		return { questionId, cleanRecallCount: 0, needsFreshEvidence: !!saved };
+	return {
+		questionId,
+		activeAttemptChecks: saved.activeAttemptChecks ?? 0,
+		activeAttemptRevealed: saved.activeAttemptRevealed ?? false,
+		checkedAt: saved.checkedAt,
+		latestCorrect: saved.latestCorrect,
+		cleanRecallCount: saved.cleanRecallCount,
+		firstCleanAt: saved.firstCleanAt,
+		masteredAt: saved.masteredAt,
+		lastMasteredAt: saved.lastMasteredAt,
+		needsFreshEvidence: saved.needsFreshEvidence ?? false
+	};
+}
+
+export function moduleEvidence<Id extends string>(
+	questions: { _id: Id; deletedAt?: number; evidenceVersion: string }[],
+	states: (SavedState & { questionId: Id })[]
+) {
+	const saved = new Map(states.map((state) => [state.questionId, state]));
+	return questions
+		.filter((question) => !question.deletedAt)
+		.map((question) => toEvidence(question._id, saved.get(question._id), question.evidenceVersion));
+}
+
 // Free-response rationales define the answer, so changing them invalidates grading evidence.
 // Rationales for other question types do not affect correctness.
 export async function questionVersion(

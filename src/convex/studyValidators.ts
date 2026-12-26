@@ -11,3 +11,9 @@ export const studyEvidenceValidator = v.object({
 	activeAttemptRevealed: v.optional(v.boolean()),
 	needsFreshEvidence: v.optional(v.boolean())
 });
+
+// A studyQuestionState row as sent to the client, before it is checked against the question.
+export const studyStateValidator = v.object({
+	...studyEvidenceValidator.fields,
+	version: v.string()
+});

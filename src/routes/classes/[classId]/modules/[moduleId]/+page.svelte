@@ -14,6 +14,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { setPageState } from '#lib/utils/backNavigation.js';
+	import { moduleEvidence } from '#lib/utils/studyMastery.js';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import {
 		QUIZ_PREFERENCE_CHANGED_EVENT,
@@ -300,12 +301,13 @@
 	});
 
 	const learningQuery = $derived(
-		(data.learning ?? pending) as DetachedQueryResult<typeof api.studyProgress.getForModule>
+		(data.learning ?? pending) as DetachedQueryResult<typeof api.studyProgress.getStatesForModule>
 	);
 	$effect(() => {
-		const evidence = learningQuery.data;
+		const states = learningQuery.data;
 		const questionsReady = qs.questions.length > 0;
-		if (!evidence || !questionsReady) return;
+		if (!states || !questions.data || !questionsReady) return;
+		const evidence = moduleEvidence(questions.data, states);
 		untrack(() => {
 			qs.hydrateEvidence(evidence);
 			if (!completionHydrated) {

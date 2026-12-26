@@ -661,6 +661,9 @@ test('class and module APIs enforce cohort boundaries for every non-developer ro
 			caller.query(api.questions.read.getQuestionsByModule, { id: ids.moduleId })
 		).rejects.toThrow();
 		await expect(
+			caller.query(api.studyProgress.getStatesForModule, { moduleId: ids.moduleId })
+		).rejects.toThrow();
+		await expect(
 			caller.query(api.questions.read.getFirstQuestionInModule, { id: ids.moduleId })
 		).rejects.toThrow();
 		await expect(
