@@ -211,20 +211,22 @@ export async function activeAttempt(ctx: QueryCtx | MutationCtx, attemptId: Id<'
 // Credit each question once per completed module run. Reset only clears the run's
 // answers and attempt tokens, so earned evidence carries into the next run.
 async function recordCompletedRun(ctx: MutationCtx, userId: Id<'users'>, module: Doc<'module'>) {
-	const questions = await ctx.db
-		.query('question')
-		.withIndex('by_moduleId', (q) => q.eq('moduleId', module._id))
-		.take(MAX_MODULE_QUESTIONS + 1);
 	const states = await ctx.db
 		.query('studyQuestionState')
 		.withIndex('by_userId_moduleId', (q) => q.eq('userId', userId).eq('moduleId', module._id))
 		.take(MAX_MODULE_QUESTIONS + 1);
-	if (questions.length > MAX_MODULE_QUESTIONS || states.length > MAX_MODULE_QUESTIONS)
+	if (states.length > MAX_MODULE_QUESTIONS)
 		throw new Error('Module exceeds supported question count');
-	const published = questions.filter((q) => !q.deletedAt && q.status === 'published');
 	const byQuestion = new Map(states.map((s) => [s.questionId, s]));
 	const current: Doc<'studyQuestionState'>[] = [];
-	for (const question of published) {
+	// Newest first, stopping at the first unanswered question: students mostly work in order, so an
+	// unfinished module rarely needs more than a question or two read.
+	const questions = ctx.db
+		.query('question')
+		.withIndex('by_moduleId', (q) => q.eq('moduleId', module._id))
+		.order('desc');
+	for await (const question of questions) {
+		if (question.deletedAt || question.status !== 'published') continue;
 		const state = byQuestion.get(question._id);
 		if (
 			!state ||

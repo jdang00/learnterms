@@ -273,3 +273,33 @@ test('progress survives a rollback that stops sending versions', () => {
 		moduleEvidence([{ _id: 'q', evidenceVersion: 'v2' }], [{ ...state, version: 'v1' }])
 	).toMatchObject([{ cleanRecallCount: 0, needsFreshEvidence: true }]);
 });
+
+test('drafts and deleted questions never hold up a completed run, but an edited question does', async () => {
+	const f = await fixture();
+	const add = (order: number, extra: { status?: string; deletedAt?: number } = {}) =>
+		f.t.run(async (ctx) => {
+			const { _id, _creationTime, ...question } = (await ctx.db.get(f.questionId))!;
+			return await ctx.db.insert('question', {
+				...question,
+				stem: `Question ${order}`,
+				order,
+				...extra
+			});
+		});
+	const secondId = await add(1);
+	await add(2, { status: 'draft' });
+	await add(3, { deletedAt: 1 });
+	const recalls = async () => (await f.summary()).map((q) => q.cleanRecallCount);
+	const answerSecond = async () => {
+		const { attemptId } = await f.owner.mutation(api.studyProgress.open, { questionId: secondId });
+		await f.check(attemptId);
+	};
+
+	await f.check((await f.open()).attemptId);
+	await f.t.run((ctx) => ctx.db.patch(f.questionId, { stem: 'Recall, reworded' }));
+	await answerSecond();
+	expect(await recalls()).toEqual([0, 0]);
+
+	await f.check((await f.open()).attemptId);
+	expect(await recalls()).toEqual([1, 1]);
+});
