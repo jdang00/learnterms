@@ -263,3 +263,13 @@ test('editing a question drops its evidence, and unpublished questions are left 
 	await f.t.run((ctx) => ctx.db.patch(f.questionId, { deletedAt: undefined, status: 'draft' }));
 	expect(await f.summary()).toEqual([]);
 });
+
+test('progress survives a rollback that stops sending versions', () => {
+	const state = { questionId: 'q', checkedAt: 1, latestCorrect: true, cleanRecallCount: 1 };
+	const kept = [{ checkedAt: 1, cleanRecallCount: 1, needsFreshEvidence: false }];
+	expect(moduleEvidence([{ _id: 'q' }], [{ ...state, version: 'v1' }])).toMatchObject(kept);
+	expect(moduleEvidence([{ _id: 'q', evidenceVersion: 'v1' }], [state])).toMatchObject(kept);
+	expect(
+		moduleEvidence([{ _id: 'q', evidenceVersion: 'v2' }], [{ ...state, version: 'v1' }])
+	).toMatchObject([{ cleanRecallCount: 0, needsFreshEvidence: true }]);
+});

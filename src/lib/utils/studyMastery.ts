@@ -16,13 +16,13 @@ export type StudyEvidence = {
 	activeAttemptRevealed?: boolean;
 };
 
-type SavedState = Omit<StudyEvidence, 'questionId'> & { version: string };
+type SavedState = Omit<StudyEvidence, 'questionId'> & { version?: string };
 
 /** Saved progress as evidence. Progress on an older version of the question no longer counts. */
 export function toEvidence<Id extends string>(
 	questionId: Id,
 	saved: SavedState | null | undefined,
-	version: string
+	version: string | undefined
 ): StudyEvidence & { questionId: Id } {
 	if (!saved || saved.version !== version)
 		return { questionId, cleanRecallCount: 0, needsFreshEvidence: !!saved };
@@ -41,13 +41,22 @@ export function toEvidence<Id extends string>(
 }
 
 export function moduleEvidence<Id extends string>(
-	questions: { _id: Id; deletedAt?: number; evidenceVersion: string }[],
+	questions: { _id: Id; deletedAt?: number; evidenceVersion?: string }[],
 	states: (SavedState & { questionId: Id })[]
 ) {
 	const saved = new Map(states.map((state) => [state.questionId, state]));
 	return questions
 		.filter((question) => !question.deletedAt)
-		.map((question) => toEvidence(question._id, saved.get(question._id), question.evidenceVersion));
+		.map((question) => {
+			const state = saved.get(question._id);
+			// A rolled-back backend sends no versions. Keep the saved progress instead of hiding it.
+			const comparable = state?.version && question.evidenceVersion;
+			return toEvidence(
+				question._id,
+				state,
+				comparable ? question.evidenceVersion : state?.version
+			);
+		});
 }
 
 // Free-response rationales define the answer, so changing them invalidates grading evidence.

@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { api } from './_generated/api';
 import { requireCurrentUser, requireClassAccess } from './access';
+import { authQuery } from './authQueries';
 import { answerStatus } from '../lib/utils/moduleCompletion';
 import {
 	questionVersion,
@@ -36,17 +37,16 @@ async function access(ctx: QueryCtx | MutationCtx, questionId: Id<'question'>) {
  * The viewer's saved progress in a module. It re-runs after every answer, so it never reads the
  * questions; `moduleEvidence` pairs the rows with the versions from `getQuestionsByModule`.
  */
-export const getStatesForModule = query({
+export const getStatesForModule = authQuery({
 	args: { moduleId: v.id('module') },
 	returns: v.array(studyStateValidator),
 	handler: async (ctx, { moduleId }) => {
-		const user = await requireCurrentUser(ctx);
 		const module = await ctx.db.get(moduleId);
 		if (!module || module.deletedAt) throw new Error('Module unavailable');
-		await requireClassAccess(ctx, user, module.classId);
+		await requireClassAccess(ctx, ctx.user, module.classId);
 		const states = await ctx.db
 			.query('studyQuestionState')
-			.withIndex('by_userId_moduleId', (q) => q.eq('userId', user._id).eq('moduleId', moduleId))
+			.withIndex('by_userId_moduleId', (q) => q.eq('userId', ctx.user._id).eq('moduleId', moduleId))
 			.take(MAX_MODULE_QUESTIONS + 1);
 		if (states.length > MAX_MODULE_QUESTIONS)
 			throw new Error('Module exceeds supported question count');
