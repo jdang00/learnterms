@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { setup } from './questionStudio.fixtures';
 import { api } from '../src/convex/_generated/api';
-import { MASTERY_INTERVAL_MS } from '../src/lib/utils/studyMastery';
+import { MASTERY_INTERVAL_MS, moduleEvidence } from '../src/lib/utils/studyMastery';
 
 async function fixture() {
 	const f = await setup();
@@ -39,7 +39,19 @@ async function fixture() {
 			selectedOptions: [answer],
 			submissionId
 		});
-	const summary = () => f.owner.query(api.studyProgress.getForModule, { moduleId: f.ids.moduleId });
+	// The page pairs getStatesForModule with the questions; it must always match getForModule.
+	const summary = async () => {
+		const moduleId = f.ids.moduleId;
+		const [expected, states, questions] = await Promise.all([
+			f.owner.query(api.studyProgress.getForModule, { moduleId }),
+			f.owner.query(api.studyProgress.getStatesForModule, { moduleId }),
+			f.owner.query(api.questions.read.getQuestionsByModule, { id: moduleId })
+		]);
+		const byId = (a: { questionId: string }, b: { questionId: string }) =>
+			a.questionId.localeCompare(b.questionId);
+		expect(moduleEvidence(questions, states).sort(byId)).toEqual([...expected].sort(byId));
+		return expected;
+	};
 	return { ...f, questionId, open, check, summary, reset };
 }
 afterEach(() => vi.useRealTimers());
@@ -235,4 +247,29 @@ test('only completed module runs earn recalls, once per run, and all question ma
 			fresh: true
 		} as never)
 	).rejects.toThrow();
+});
+
+test('editing a question drops its evidence, and unpublished questions are left out', async () => {
+	const f = await fixture();
+	expect(await f.summary()).toMatchObject([{ cleanRecallCount: 0, needsFreshEvidence: false }]);
+	await f.check((await f.open()).attemptId);
+	expect(await f.summary()).toMatchObject([{ cleanRecallCount: 1, latestCorrect: true }]);
+	await f.t.run((ctx) => ctx.db.patch(f.questionId, { stem: 'Recall, reworded' }));
+	const [stale] = await f.summary();
+	expect(stale).toMatchObject({ cleanRecallCount: 0, needsFreshEvidence: true });
+	expect(stale.checkedAt).toBeUndefined();
+	await f.t.run((ctx) => ctx.db.patch(f.questionId, { deletedAt: 1 }));
+	expect(await f.summary()).toEqual([]);
+	await f.t.run((ctx) => ctx.db.patch(f.questionId, { deletedAt: undefined, status: 'draft' }));
+	expect(await f.summary()).toEqual([]);
+});
+
+test('progress survives a rollback that stops sending versions', () => {
+	const state = { questionId: 'q', checkedAt: 1, latestCorrect: true, cleanRecallCount: 1 };
+	const kept = [{ checkedAt: 1, cleanRecallCount: 1, needsFreshEvidence: false }];
+	expect(moduleEvidence([{ _id: 'q' }], [{ ...state, version: 'v1' }])).toMatchObject(kept);
+	expect(moduleEvidence([{ _id: 'q', evidenceVersion: 'v1' }], [state])).toMatchObject(kept);
+	expect(
+		moduleEvidence([{ _id: 'q', evidenceVersion: 'v2' }], [{ ...state, version: 'v1' }])
+	).toMatchObject([{ cleanRecallCount: 0, needsFreshEvidence: true }]);
 });

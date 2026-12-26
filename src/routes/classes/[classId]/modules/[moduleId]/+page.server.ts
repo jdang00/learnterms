@@ -75,7 +75,7 @@ export const load: PageServerLoad = async ({
 			convexLoad(api.questions.read.getQuestionsByModule, { id: moduleId }),
 			convexLoad(api.module.getModuleById, { id: moduleId }),
 			convexLoad(api.users.getUserById, { id: userId }),
-			convexLoad(api.studyProgress.getForModule, { moduleId })
+			convexLoad(api.studyProgress.getStatesForModule, { moduleId })
 		]);
 		if (!moduleInfo.data || moduleInfo.data.classId !== params.classId) redirect(307, '/classes');
 

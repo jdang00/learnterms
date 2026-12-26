@@ -13,22 +13,22 @@ const LATE_HOUR_CUTOFF = 22;
 const MIN_UTC_OFFSET_MINUTES = -14 * 60;
 const MAX_UTC_OFFSET_MINUTES = 14 * 60;
 
-const getUserProgressRecords = async (
+async function getUserProgressRecords(
 	ctx: QueryCtx,
 	userId: Id<'users'>,
 	classId: Id<'class'>,
 	questionIds: Id<'question'>[]
-): Promise<Doc<'userProgress'>[]> => {
-	const recordsForUserAndClass = await ctx.db
-		.query('userProgress')
-		.withIndex('by_user_class', (q) => q.eq('userId', userId).eq('classId', classId))
-		.collect();
-
-	if (questionIds.length === 0) return [];
-
-	const idSet = new Set(questionIds);
-	return recordsForUserAndClass.filter((r) => idSet.has(r.questionId));
-};
+) {
+	const records = await Promise.all(
+		[...new Set(questionIds)].map((questionId) =>
+			ctx.db
+				.query('userProgress')
+				.withIndex('by_user_question', (q) => q.eq('userId', userId).eq('questionId', questionId))
+				.collect()
+		)
+	);
+	return records.flat().filter((record) => record.classId === classId);
+}
 
 function normalizeUtcOffsetMinutes(offset: number | undefined) {
 	if (offset === undefined || !Number.isFinite(offset)) return undefined;
